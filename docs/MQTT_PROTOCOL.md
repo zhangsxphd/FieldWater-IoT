@@ -1,0 +1,30 @@
+# FieldWater MQTT 接入
+
+设计参考 LanSenseCloud 的 `ops/mqtt-water/lansense-bridge.js`、`lansense-adapter.js` 和纯水位任务。FieldWater 使用独立的 Mosquitto 实例、账号、Topic、SQLite 与订阅进程。只接收数据，不下发控制、重启或配置。现有 LanSense 设备继续连接原服务，不能直接转用其凭据。
+
+## 登记顺序
+
+1. 在“设备管理”登记网关，通信方式选择 `MQTT`。网关编号为设备登录名。为每台传感器登记独立编号、类型与时效，指定所属网关。
+2. 在仪器详情建立有依据的指标档案。确定代码、单位、语义和必需指标。登记并核对当前档案后，单独在 Broker 为该网关开户。登记记录本身不会创建设备密码。
+3. 设备使用 MQTT 3.1.1、TLS、独立密码和 QoS 1。订阅端使用持久会话，每次连接核对 SUBACK。Broker 禁用 retain，使用用户名覆盖客户端 ID，ACL 只允许设备向自己的三个主题写入。不得发送真实密码到诊断接口。
+4. 通过“接收诊断”核对原文、主题、消息编号、质量和解析版本。判断网关通信与仪器数据时效需分别设置超时。设备未连接时不会生成在线记录。
+
+## 主题与格式
+
+前缀为 `fieldwater/v1/gateways/{gateway_id}/`。最大 MQTT 包为 16 KiB，包含协议开销。所有数据使用原始 UTF-8 JSON，遗嘱可用纯文本 `offline`。
+
+| 后缀 | 说明 |
+|---|---|
+| `telemetry` | 通用仪器归一化数据，解析器版本 `fieldwater-json-v1` |
+| `up` | 单独启用的 LanSenseCloud 纯水位任务格式 |
+| `status` | 新鲜心跳、上线状态、异常断线遗嘱 |
+
+通用报文必须包含 `protocol_version="1.0"`、与主题一致的 `gateway_id`、已登记的 `sensor_id` 和 `sensor_type`、`source="device"`、`test_mode=false`、`profile_version`、网关内唯一的字符串 `message_id`、非负安全整数 `sequence`。可选 `device_timestamp` 必须为带时区的 ISO 时间，缺失时采集时间保持为空，按接收时间可查，不推定试验归属。`payload.measurements` 为 1–64 项，字段为 `measurement_code`、`unit`、有限数字 `value` 和 `value_quality`。网关适配器负责依据实机资料判定有效性。仅 `valid` 可进入有效测量，缺失或不明的质量为未核实。平台检查当前档案、单位、必需项、重复项和时间。仪器应使用各自经验证的转换，不在平台猜测寄存器或倍率。
+
+纯水位兼容报文必须是 `schema_version=2`、`type=report`、`task_version=water_mqtt_candidate`、`test_mode=false`。15 位 `imei` 对应网关，须唯一关联一台水位计。当前档案解析器必须为该任务名，单指标 `water_level_mm`、单位 `mm`、语义 `instantaneous`。校验 Unix 秒 `timestamp`、`report_sequence`、`water_4_20ma_status=ok`、电流 `water_current_ma` 在 3.8–20.8 mA 之间及 `water_current_sample_count` 至少 5 次。以上仅适用于该电流型任务，不据此认定 D100L-Ym2、D100L2-Ym2 或 RS485 水位计协议相同。原任务无可靠消息编号时保留每次上报，不能仅靠序号去重。命令关联号 `msgid` 不充当遥测唯一编号。
+
+状态 JSON 使用 `protocol_version="1.0"`、`gateway_id`、`status=online|heartbeat|offline` 和 `device_timestamp`。兼容水位任务的 `type=ready`、`imei`、`task_version` 与 Unix 秒 `timestamp`。偏离接收时间超过 75 秒的状态只作诊断。Broker ACL 是身份绑定前提，报文自述不构成认证。
+
+## 可靠性边界
+
+每条 MQTT 投递在事务中写入原文、传输元数据、通信事件与解析结果。拒绝、无效、重复与冲突仍可追溯。SQLite 写入异常会中断订阅连接，阻止本次 PUBACK，使持久会话可重投。报文被 Broker 接收、订阅端保存和仪器测量有效是三个不同事件。离线队列和磁盘容量有限，网关补传和断电恢复仍需实机联调。诊断中的通道状态只表示订阅进程和 Broker 的连接状态。

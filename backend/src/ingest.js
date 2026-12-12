@@ -181,6 +181,7 @@ export function ingest(
       mark("parsed", null, "valid", aggregateQuality);
     })();
   } catch (error) {
+    if (db.inTransaction) throw error;
     mark("failed", `measurement batch persistence failed: ${error.message}`, "valid", "not_checked");
     return { rawId };
   }

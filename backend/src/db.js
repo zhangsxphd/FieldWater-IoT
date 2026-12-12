@@ -94,6 +94,13 @@ const migrations = [
     ALTER TABLE alarms ADD COLUMN unit TEXT;
     ALTER TABLE alarms ADD COLUMN observed_at TEXT;
   `),
+  (db) => db.exec(`
+    ALTER TABLE telemetry_raw ADD COLUMN mqtt_topic TEXT;
+    ALTER TABLE telemetry_raw ADD COLUMN mqtt_qos INTEGER;
+    ALTER TABLE telemetry_raw ADD COLUMN mqtt_retained INTEGER;
+    ALTER TABLE telemetry_raw ADD COLUMN report_sequence INTEGER;
+    CREATE INDEX idx_mqtt_received ON telemetry_raw(received_at DESC) WHERE mqtt_topic IS NOT NULL;
+  `),
 ];
 
 export function openDatabase(file) {

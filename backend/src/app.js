@@ -31,9 +31,10 @@ function groupCount(rows, key, values) {
   };
 }
 
-export function buildApp(db, { developmentUi = true, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
+  app.decorate("mqtt", null);
   app.setErrorHandler((error, req, reply) => {
     if (
       error.code === "SQLITE_CONSTRAINT_PRIMARYKEY" ||
@@ -56,11 +57,16 @@ export function buildApp(db, { developmentUi = true, logger = true, mode = "live
       if (developmentUi) ports.push(5181);
       const allowed = ports.some(port => Number.isInteger(port) &&
         ["http://127.0.0.1:" + port, "http://localhost:" + port].includes(req.headers.origin));
-      if (!allowed)
+      if (publicOrigin ? req.headers.origin !== publicOrigin : !allowed)
         return reply.code(403).send({ error: "不允许跨站修改本地数据" });
     }
   });
   app.get("/api/health", async () => ({ status: "ok", mode }));
+  app.get("/api/mqtt/status", async () => ({
+    ...(app.mqtt || { status: "disabled" }),
+    last_received_at: db.prepare("SELECT MAX(received_at) AS at FROM telemetry_raw WHERE mqtt_topic IS NOT NULL").get().at,
+    configured_gateways: db.prepare("SELECT COUNT(*) AS n FROM gateways WHERE transport='MQTT'").get().n,
+  }));
   app.get("/api/gateways", async () => gateways(db, now()));
   app.get("/api/gateways/:id", async (req) => {
     const gateway = gateways(db, now()).find((g) => g.id === req.params.id);

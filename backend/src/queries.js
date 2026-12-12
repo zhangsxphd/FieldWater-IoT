@@ -95,7 +95,7 @@ export function rawRecords(db, query) {
   const rows = db
     .prepare(
       `SELECT id,gateway_id,sensor_id,message_id,received_at,device_timestamp,transport,source,parse_status,parse_error,
-    communication_quality,protocol_quality,value_quality,time_quality,duplicate_of,length(raw_payload) AS payload_bytes
+    communication_quality,protocol_quality,value_quality,time_quality,duplicate_of,mqtt_topic,mqtt_qos,mqtt_retained,report_sequence,length(raw_payload) AS payload_bytes
     FROM telemetry_raw ${where} ORDER BY received_at DESC,id DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, pagination.limit, pagination.offset);
