@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+live=/etc/letsencrypt/live/field.lansensecloud.cn
+[[ ${RENEWED_LINEAGE:-} == "$live" ]] || exit 0
+openssl verify -verify_hostname field.lansensecloud.cn -untrusted "$live/chain.pem" "$live/cert.pem"
+dir=/srv/field/shared/broker
+if [[ -f $dir/listeners/devices.conf ]]; then
+    for file in fullchain.pem privkey.pem; do
+        install -m 640 -g fieldbroker "$live/$file" "$dir/public/$file.new"
+        mv -f "$dir/public/$file.new" "$dir/public/$file"
+    done
+    systemctl reload field-mqtt
+fi
+nginx -t
+systemctl reload nginx

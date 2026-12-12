@@ -1,0 +1,18 @@
+# 田水智联 FieldWater IoT
+
+线上目录为 `/srv/field`。站点 https://field.lansensecloud.cn 使用独立 Nginx 虚拟主机、管理员登录和 HTTPS。程序仅在 127.0.0.1:3181 监听。站点账号为 admin，登录会话为 8 小时，服务重启会清除会话。登录密码以 scrypt 校验值保存。登录接口由 Nginx 按来源限速。单管理员的操作记录只追溯账户，不能区分共享同一账户的操作者。
+
+- `releases/<commit>` 保存以 GitHub main 提交打包的后端和已构建静态页面。`current` 指向活动版本，`source` 指向对应源码。正式包不含本地演示入口、测试数据库和设备密码。
+- `shared/data` 为业务库，`shared/private` 为登录校验值、独立订阅密码及回环证书，`shared/broker` 为独立 Mosquitto 实例的 TLS、ACL 和持久会话。设备明文凭据仅保存在 root 私有目录 `shared/gateways`。
+- `ops` 存放配置及运维命令。`logs` 存放站点访问与错误日志，使用系统日志轮转。服务日志由 `journalctl -u field -u field-mqtt` 查看。Nginx 配置文件为 `/etc/nginx/conf.d/field-http.conf` 和 `field-https.conf`。
+- 系统 Node.js 22、Mosquitto 2.0.23、Nginx 与 Certbot 提供运行环境。TLS 证书由本站的 HTTP-01 webroot 验证，续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/field` 只处理本站证书。回环订阅端使用独立固定证书，轮换时同时更新订阅端信任文件并重启两个 field 服务。
+
+## 设备开户
+
+按 `docs/MQTT_PROTOCOL.md` 核准实际任务、档案与安装记录。使用 `sudo /srv/field/ops/enroll-gateway 网关编号` 为已登记网关签发独立密码和精确主题权限。MQTTS 设备端口为 8885，订阅端仅回环 1885。开户前核对云防火墙入站来源，按实际需要放行。网站通过 443 访问。设备凭据与网站账号分开管理。已有身份不会被脚本覆盖。修改或撤销 ACL 前备份认证文件，重载并验证是否已阻止已有连接。硬件联调须另行安排。
+
+## 发布和回退
+
+确认本地 main 已推送并核对 SHA，运行后端和浏览器测试，构建前端。用 git archive 从同一提交导出源码，保留锁文件，按目标 Linux 的 Node 版本执行 npm ci 和原生模块验证。每个版本使用独立 release 目录。首次上线先准备独立服务用户、SQLite 目录、访问校验文件、MQTT TLS 与 ACL。Nginx HTTP 站点提供 `shared/acme`，先签发域名证书再配置 HTTPS。变更前检查目标路径，先执行 nginx -t 再 reload。
+
+后续发布先按 BACKUP.md 验证独立备份。记录当前链接，将新链接原子切换到新 release 后重启 field。验证 HTTPS、未登录访问限制、登录和 MQTT 订阅。若失败，将 current 指回上个兼容版本并重启 field，数据库恢复只能写入新路径。应用更新无需重启其他项目。停用时只禁用 field、field-mqtt 和本站 Nginx 配置及证书钩子，保留独立业务库和备份。

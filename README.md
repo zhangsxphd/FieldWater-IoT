@@ -1,6 +1,6 @@
 # 田水智联 FieldWater IoT
 
-面向农田灌溉试验和水量监测的独立本地平台。**业务库只管理实际仪器数据，没有实测数据就显示空状态。** 当前未连接真实 DTU，未开放 HTTP / MQTT / TCP 仪器接收服务，未部署阿里云；硬件协议仍需依据实际铭牌、说明书及固件核实。
+面向农田灌溉试验和水量监测的独立物联网平台。**业务库只管理实际仪器数据，没有实测数据就显示空状态。** 正式入口为 [field.lansensecloud.cn](https://field.lansensecloud.cn/)。平台提供 MQTT 接收和登录保护，真实 DTU 需另行登记、发放凭据并核实实际协议。
 
 正式仓库：[zhangsxphd/FieldWater-IoT](https://github.com/zhangsxphd/FieldWater-IoT)。仅保留 `main`，每个开发批次测试后提交并推送，不强推、不重写历史。
 
@@ -9,19 +9,25 @@
 1. **设备管理**：独立登记网关，再关联仪器；网关通信超时与仪器数据时效分别管理。
 2. **仪器详情**：建立不可覆盖的协议/指标档案版本，分别定义指标单位、语义、必需性与时效。未知信息留空或标为待核实，登记不等于通过验证。
 3. **试验管理**：建立试验、小区、处理及安装履历。迁移仪器先结束旧安装再新增；旧数据按当时采集时间归属，设备时间缺失则保持未知。
-4. **接收诊断**：未来经过认证的适配器调用内部接收模块。原始字节优先保存，一份报文可关联多个指标；失败、重复、冲突、版本快照均可追溯。
+4. **接收诊断**：独立 MQTT 服务验证身份与 Topic 权限，订阅端核对网关、仪器和指标档案。原始字节优先保存，一份报文可关联多个指标；失败、重复、冲突、版本快照均可追溯。
 5. **监测、历史、分析**：选择仪器、指标、单位及时间口径，可按试验/小区筛选。统计覆盖完整范围，图表最多展示 500 条，历史每页 25 条。
 6. **告警管理**：由实际通信、逐指标时效和质量触发本地告警；人工确认和实际恢复分开记录，恢复必须有对应指标的新证据。
 7. **导出与复核**：CSV 包含时间、质量、版本和试验归属；JSON 同时包含数据、查询口径、统计方法及数据校验值。
 
 一个指标更新不会把同网关其他仪器或其他指标自动判为正常。未知语义、累计读数及时段增量不计算算术均值或派生总量；当前不计算日降雨量、雨强或灌溉累计用水量。
 
+## 云端运行
+
+- 使用独立账号登录，进入“接收诊断”查看 MQTT 订阅、配置和最近报文。网关通信方式填写 `MQTT`，关联仪器并保存指标档案后再由管理员开户。通用解析器版本为 `fieldwater-json-v1`。已核准的纯水位任务可选择 `water_mqtt_candidate`。
+- 服务器目录为 `/srv/field`。Nginx 提供 HTTPS，Fastify 仅绑定回环地址。独立 Mosquitto 使用 TLS、QoS 1、持久会话及按网关授权的 Topic。站点和设备使用各自的身份。部署与回退见[运行说明](infra/field/PROJECT.md)，主题、消息和验证边界见 [MQTT 协议](docs/MQTT_PROTOCOL.md)。
+- 运行集成测试需要 OpenSSL、mosquitto_passwd 和 Mosquitto。非 root 用户执行 `node backend/scripts/check-mqtt.mjs`，可用 `MOSQUITTO_BIN` 指定可执行文件。测试只在临时回环端口和内存 SQLite 上运行。
+
 ## 本地启动
 
-需要 Node.js 24、npm。实际本地项目路径：`/Users/zhangshuxuan/Documents/Project/FieldWater-IoT`。
+需要 Node.js 24、npm。实际本地项目路径：`/Users/zhangshuxuan/本地文稿/Project/FieldWater-IoT`。
 
 ```sh
-cd /Users/zhangshuxuan/Documents/Project/FieldWater-IoT
+cd /Users/zhangshuxuan/本地文稿/Project/FieldWater-IoT
 npm ci --prefix backend
 npm ci --prefix frontend
 npm start --prefix backend
@@ -30,7 +36,7 @@ npm start --prefix backend
 另开终端：
 
 ```sh
-cd /Users/zhangshuxuan/Documents/Project/FieldWater-IoT
+cd /Users/zhangshuxuan/本地文稿/Project/FieldWater-IoT
 npm run dev --prefix frontend
 ```
 
@@ -69,8 +75,8 @@ npm run test:e2e --prefix frontend
 ## 当前边界
 
 - 已实现本地档案、版本化多指标接收内核、双时间口径查询、完整范围统计、试验安装履历、证据驱动告警、操作审计及安全备份恢复。
-- 接收内核的 `communicationVerified` 只能由未来可信适配器设置，本身不是身份认证。真实设备接收、凭据发放、用户登录与权限控制尚未实现，不能将本地管理接口暴露公网。
-- 操作审计中的 `local_operator` 表示本地操作来源，不证明真实人员身份。
+- 公网模式要求 HTTPS 来源和独立登录校验文件。单管理员会话有效期 8 小时。生产服务启动时必须配置 `FIELDWATER_PUBLIC_ORIGIN` 和 `FIELDWATER_LOGIN_FILE`，缺失会拒绝启动。
+- 操作审计中的 `local_operator` 为通用操作员标记，无法区分共用同一账号的人员。
 - 雨量 CRC/请求上下文算法经过独立向量测试，厂家完整手册仍缺失。水位、流量寄存器与倍率不作推断；没有实机测试结论。
 - 不覆盖旧解析结果，不自动重解析，不实施控制命令、外部告警通知或云部署。
 
@@ -79,7 +85,8 @@ npm run test:e2e --prefix frontend
 ```text
 backend/src/          数据迁移、接收、档案、状态、查询、告警、试验、审计与测试
 backend/demo/         内存演示场景与隔离测试
-backend/scripts/      数据库备份恢复命令
+backend/scripts/      备份恢复、登录校验文件生成和独立 MQTT 测试
+infra/field/          服务器运行配置和设备开户脚本
 frontend/src/         React 页面、公共组件和样式
 frontend/scripts/     独立本地预览与演示入口
 scripts/              仓库文件与凭据模式检查

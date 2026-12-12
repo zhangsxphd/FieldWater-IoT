@@ -1,0 +1,20 @@
+[Unit]
+Description=FieldWater independent Mosquitto broker
+After=network.target
+[Service]
+User=fieldbroker
+Group=fieldbroker
+WorkingDirectory=/srv/field/shared/broker
+ExecStart=/opt/mosquitto/2.0.23/sbin/mosquitto -c /srv/field/ops/mosquitto.conf
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/field/shared/broker/state
+MemoryMax=128M
+[Install]
+WantedBy=multi-user.target

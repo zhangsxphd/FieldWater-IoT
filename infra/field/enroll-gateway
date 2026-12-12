@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# Enroll one previously registered FieldWater gateway. Credentials never enter the application DB.
+set -euo pipefail
+umask 077
+[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage: sudo /srv/field/ops/enroll-gateway GATEWAY_ID' >&2; exit 2; }
+id=$1
+[[ $id =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$ && $id != field_bridge ]] || exit 2
+root=/srv/field
+broker=$root/shared/broker
+exec 9>/run/field-enroll.lock
+flock -n 9
+python3 - "$id" <<'PY'
+import sqlite3, sys
+db = sqlite3.connect('file:/srv/field/shared/data/fieldwater.sqlite?mode=ro', uri=True)
+row = db.execute("""SELECT 1 FROM gateways g JOIN sensors s ON s.gateway_id=g.id
+                  JOIN protocol_profiles p ON p.sensor_id=s.id
+                  WHERE g.id=? AND g.transport='MQTT' LIMIT 1""", (sys.argv[1],)).fetchone()
+if not row:
+    sys.exit("Register an MQTT gateway, instrument and profile in FieldWater first")
+PY
+install -d -m 700 "$root/shared/gateways"
+secret=$root/shared/gateways/$id
+[[ ! -e $secret ]] || { echo 'Existing identity. Refusing to replace credentials.' >&2; exit 1; }
+work=$(mktemp -d "$root/tmp-enroll.XXXXXXXX")
+trap 'rm -f "$work/passwd" "$work/acl" "$work/hash" "$work/secret"; rmdir "$work"' EXIT
+openssl rand -hex 24 > "$work/secret"
+printf '%s:' "$id" > "$work/hash"
+cat "$work/secret" >> "$work/hash"
+mosquitto_passwd -U "$work/hash"
+if [[ -f $broker/devices.passwd ]]; then
+    if cut -d: -f1 "$broker/devices.passwd" | grep -Fqx "$id"; then exit 1; fi
+    cp "$broker/devices.passwd" "$work/passwd"
+    cp "$broker/devices.acl" "$work/acl"
+fi
+cat "$work/hash" >> "$work/passwd"
+echo "user $id" >> "$work/acl"
+for topic in telemetry up status; do
+    echo "topic write fieldwater/v1/gateways/$id/$topic" >> "$work/acl"
+done
+chgrp fieldbroker "$work/passwd" "$work/acl"
+chmod 640 "$work/passwd" "$work/acl"
+mv "$work/secret" "$secret"
+mv "$work/acl" "$broker/devices.acl"
+mv "$work/passwd" "$broker/devices.passwd"
+systemctl reload field-mqtt
+echo "Device credentials stored at $secret (root only). Verify a TLS connection before commissioning."

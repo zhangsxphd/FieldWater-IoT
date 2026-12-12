@@ -4,7 +4,7 @@
 
 ```mermaid
 flowchart TD
-  Hardware[实际仪器与 DTU：尚未连接] -.待说明书与身份验证.-> Adapter[通信适配器：尚未实现]
+  Hardware[实际仪器与 DTU：尚未连接] -.待说明书与身份验证.-> Adapter[独立 Mosquitto TLS 与 Topic ACL]
   Adapter -.未来内部调用.-> Ingest[接收内核]
   Ingest --> Raw[原始报文及通信/时间质量]
   Raw --> Dedupe[重复与冲突识别]
@@ -27,4 +27,4 @@ flowchart TD
 
 安装关系按设备采集时间匹配半开区间 `[start_at,end_at)`；查询不把接收时间当成安装归属依据。统计针对完整有效记录，图表显示有限观测点且不填补缺测。没有连续采样间隔依据时，不绘制暗示连续观测的连线。
 
-业务服务只绑定 127.0.0.1。用户认证、设备凭据、真正的协议适配器与公网部署另行设计。自动测试使用临时数据库；GitHub Actions 同样不连接业务库、DTU 或阿里云。
+Fastify 仅绑定 127.0.0.1，公网入口通过 Nginx 和服务器端管理员会话保护。独立 Mosquitto 验证设备身份，订阅模块在 SQLite 事务提交后才确认 QoS 1 投递。详见 [协议说明](MQTT_PROTOCOL.md) 和 [服务器运行说明](../infra/field/PROJECT.md)。自动测试使用临时数据库；GitHub Actions 同样不连接业务库、DTU 或阿里云。

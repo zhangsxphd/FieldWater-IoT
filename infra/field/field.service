@@ -1,0 +1,27 @@
+[Unit]
+Description=FieldWater IoT API and subscriber
+After=network.target field-mqtt.service
+Wants=field-mqtt.service
+[Service]
+User=fieldwater
+Group=fieldwater
+WorkingDirectory=/srv/field/current/backend
+Environment=NODE_ENV=production
+Environment=PORT=3181
+Environment=FIELDWATER_PUBLIC_ORIGIN=https://field.lansensecloud.cn
+Environment=FIELDWATER_DB=/srv/field/shared/data/fieldwater.sqlite
+Environment=FIELDWATER_LOGIN_FILE=/srv/field/shared/private/login.json
+Environment=FIELDWATER_MQTT_PASSWORD_FILE=/srv/field/shared/private/bridge
+Environment=FIELDWATER_MQTT_CA_FILE=/srv/field/shared/private/broker.crt
+ExecStart=/usr/bin/node src/server.js
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/field/shared/data
+MemoryMax=320M
+[Install]
+WantedBy=multi-user.target
