@@ -15,7 +15,8 @@ import {
   query,
 } from "../shared.jsx";
 export default function Overview() {
-  const demo = useContext(RuntimeMode) === "demo";
+  const mode = useContext(RuntimeMode);
+  const demo = mode === "demo";
   const summary = useData("/dashboard/summary"),
     sensors = useData("/devices"),
     gateways = useData("/gateways");
@@ -87,7 +88,7 @@ export default function Overview() {
                     <span>原文、质量、有效测量</span>
                   </Link>
                 </div>
-                {!demo && <details className="demo-entry">
+                {mode === "live" && <details className="demo-entry">
                   <summary>尚无仪器？体验本地演示</summary>
                   <p>在项目根目录运行 <code>npm run demo --prefix frontend</code>，然后<a href="http://127.0.0.1:5182/">打开演示平台 ↗</a>。</p>
                 </details>}

@@ -48,6 +48,7 @@ export const query = (o) =>
   ).toString();
 export async function api(path, options = {}) {
   const r = await fetch("/api" + path, options);
+  if (r.status === 401 && path !== "/login") window.location.reload();
   if (!r.ok) {
     let b = {};
     try {

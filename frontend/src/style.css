@@ -1289,3 +1289,38 @@ summary {
 @media (max-width: 600px) {
   .demo-preview-chart .chart svg text { font-size: 23px; }
 }
+
+.sign-in {
+  margin: 0;
+  padding: 24px;
+  max-width: none;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #edf5ef;
+}
+.sign-in form {
+  width: min(100%, 400px);
+  background: #fff;
+  border: 1px solid #d6e5db;
+  border-radius: 14px;
+  padding: clamp(24px, 6vw, 38px);
+  box-shadow: 0 14px 46px #1939280a;
+}
+.sign-in h1 { font-size: 23px; margin: 32px 0 22px; }
+.sign-in label { display: grid; gap: 8px; margin-bottom: 18px; font-size: 14px; }
+.sign-in input { min-height: 44px; width: 100%; font-size: 16px; }
+.sign-in .primary { display: flex; align-items: center; gap: 12px; justify-content: center; width: 100%; min-height: 44px; }
+.top-right .sign-out { padding: 7px 11px; color: #345c46; font: inherit; }
+.mqtt-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.mqtt-summary small, .mqtt-topics { color: #50675b; font-size: 13px; }
+.mqtt-summary strong { display: block; margin-top: 6px; font-size: 16px; }
+.mqtt-summary .connected { color: #087742; }
+.mqtt-topics { margin-top: 16px; line-height: 1.8; }
+.mqtt-topics summary { cursor: pointer; }
+.mqtt-topics code { display: block; overflow-wrap: anywhere; }
+.mqtt-topics > div { margin-top: 12px; }
+@media (max-width: 720px) {
+  .mqtt-summary { grid-template-columns: 1fr; gap: 10px; }
+  .mqtt-summary strong { display: inline; margin-left: 12px; }
+}

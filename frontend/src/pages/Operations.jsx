@@ -1,4 +1,5 @@
 import React, { useContext, useState } from "react";
+import MqttStatus from "../components/MqttStatus.jsx";
 import { DemoRainExercise } from "../components/DemoWorkspace.jsx";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -94,7 +95,7 @@ export function Alarms() {
           <Link to="/alarms">清除筛选</Link>
         </form>
         <p className="form-note">
-          本地规则使用网关通信超时、仪器数据时效与最近解析结果；无接收证据或未配置超时时不会制造离线告警。测量阈值告警尚未启用。
+          告警规则使用网关通信超时、仪器数据时效与最近解析结果；无接收证据或未配置超时时不会制造离线告警。测量阈值告警尚未启用。
         </p>
       </Panel>
       {message && (
@@ -259,7 +260,9 @@ export function Alarms() {
   );
 }
 export function Settings() {
-  const demo = useContext(RuntimeMode) === "demo";
+  const mode = useContext(RuntimeMode);
+  const demo = mode === "demo";
+  const hosted = mode === "hosted";
   const gateways = useData("/gateways"),
     sensors = useData("/devices");
   return (
@@ -268,30 +271,31 @@ export function Settings() {
         title="系统设置与接入准备"
         description={demo ? "查看演示环境、示例档案与本次演练的处置记录。" : "检查真实配置缺项，并追溯本地档案和处置操作。"}
       />
+      {!demo && <MqttStatus />}
       <Panel title="当前运行能力">
         <div className="settings-row">
           <strong>数据环境</strong>
-          <span>{demo ? "演示模式 · 示例操作在进程退出时清空" : "正式平台 · 本机独立数据库"}</span>
+          <span>{demo ? "演示模式 · 示例操作在进程退出时清空" : hosted ? "正式平台 · 服务器独立数据库" : "正式平台 · 本机独立数据库"}</span>
         </div>
-        {!demo && <details className="demo-entry">
+        {mode === "live" && <details className="demo-entry">
           <summary>使用独立演示平台</summary>
           <p>在项目根目录运行 <code>npm run demo --prefix frontend</code>，然后<a href="http://127.0.0.1:5182/">打开演示平台 ↗</a>。</p>
         </details>}
         <div className="settings-row">
           <strong>网络范围</strong>
-          <span>本机开发服务 · 127.0.0.1</span>
+          <span>{hosted ? "HTTPS · " + window.location.host : "本机开发服务 · 127.0.0.1"}</span>
         </div>
         <div className="settings-row">
-          <strong>HTTP / MQTT / TCP 设备接收</strong>
+          <strong>HTTP / TCP 设备直连</strong>
           <span>尚未开放</span>
         </div>
         <div className="settings-row">
           <strong>身份认证</strong>
-          <span>尚未启用；本地操作记录不等同于实名审计</span>
+          <span>{hosted ? "管理员登录 · 8 小时会话" : "本地模式 · 未启用登录"}</span>
         </div>
         <div className="settings-row">
           <strong>通信与数据质量告警</strong>
-          <span>已启用本地状态规则 · 确认与恢复分开记录</span>
+          <span>已启用状态规则 · 确认与恢复分开记录</span>
         </div>
         <div className="settings-row">
           <strong>数据分析</strong>

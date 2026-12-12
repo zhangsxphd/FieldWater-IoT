@@ -1,7 +1,9 @@
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
+import MqttStatus from "../components/MqttStatus.jsx";
 import { Link, useSearchParams } from "react-router-dom";
 import {
   useData,
+  RuntimeMode,
   State,
   Title,
   Panel,
@@ -14,6 +16,7 @@ import {
   query,
 } from "../shared.jsx";
 export default function Diagnostics() {
+  const mode = useContext(RuntimeMode);
   const [params, setParams] = useSearchParams(),
     [page, setPage] = useState(0),
     devices = useData("/devices"),
@@ -37,6 +40,7 @@ export default function Diagnostics() {
         title="接收诊断"
         description="原始接收 → 身份与通信 → 协议解析 → 测量与时间质量。失败和重复记录同样保留。"
       />
+      {mode !== "demo" && <MqttStatus />}
       <Panel title="筛选接收记录">
         <State state={gateways}>
           {(gs) => (
@@ -177,7 +181,7 @@ export default function Diagnostics() {
               </>
             ) : (
               <Empty
-                hint="当前没有符合条件的接收记录。通信适配器尚未开放，登记设备本身不会产生数据。"
+                hint="当前没有符合条件的接收记录。登记设备后需完成身份授权并收到网关上报。"
                 to="/settings"
                 action="查看接入待办"
               >
@@ -272,6 +276,13 @@ function RawDetail({ id, close }) {
                 ["来源", r.source],
                 ["传输方式", r.transport],
                 ["消息编号", r.message_id],
+                ...(r.mqtt_topic ? [
+                  ["MQTT 主题", r.mqtt_topic],
+                  ["服务质量", "QoS " + r.mqtt_qos],
+                  ["保留报文", r.mqtt_retained ? "是" : "否"],
+                  ["上报序号", r.report_sequence == null ? "—" : String(r.report_sequence)],
+                  ["去重依据", r.message_id ? "网关和消息编号" : "无稳定编号，逐条保留"],
+                ] : []),
                 ["重复引用", r.duplicate_of ? "#" + r.duplicate_of : "—"],
               ].map(([k, v]) => (
                 <div key={k}>

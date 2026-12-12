@@ -181,7 +181,9 @@ export default function Equipment() {
                 <label key={name}>
                   {label}
                   {required ? " *" : ""}
+                  {name === "transport" && <datalist id="transports"><option value="MQTT" /></datalist>}
                   <input
+                    list={name === "transport" ? "transports" : undefined}
                     name={name}
                     defaultValue={editor[name] ?? ""}
                     required={required}
@@ -196,7 +198,7 @@ export default function Equipment() {
             )}
             <p className="form-note">
               {tab === "gateways"
-                ? "通信超时只决定网关状态，修改将影响此网关的通信判断，不修改仪器的数据时效。"
+                ? "使用 MQTT 时请填入大写 MQTT，并单独办理设备凭据。通信超时只决定网关状态。"
                 : "数据时效按该仪器自身最近有效记录判断。关联网关、编号和类型保存后不可直接变更，以保护历史归属。"}{" "}
               未核实的字段可留空。
             </p>

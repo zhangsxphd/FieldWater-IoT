@@ -1,13 +1,16 @@
+import { readFileSync } from "node:fs";
 import { openDatabase } from "./db.js";
 import { startSubscriber } from "./mqtt/subscriber.js";
 import { buildApp } from "./app.js";
 import { evaluateAlarms } from "./alarms.js";
 
+const publicOrigin = process.env.FIELDWATER_PUBLIC_ORIGIN;
+if (process.env.NODE_ENV === "production" && !publicOrigin) throw Error("Missing FieldWater public origin");
+const login = publicOrigin ? JSON.parse(readFileSync(process.env.FIELDWATER_LOGIN_FILE, "utf8")) : null;
 const db = openDatabase(
   process.env.FIELDWATER_DB || "./data/fieldwater.sqlite",
 );
-const app = buildApp(db, { developmentUi: !process.env.FIELDWATER_PUBLIC_ORIGIN,
-  publicOrigin: process.env.FIELDWATER_PUBLIC_ORIGIN });
+const app = buildApp(db, { developmentUi: !publicOrigin, publicOrigin, login });
 let subscriber;
 if (process.env.FIELDWATER_MQTT_PASSWORD_FILE) {
   subscriber = startSubscriber(db, {

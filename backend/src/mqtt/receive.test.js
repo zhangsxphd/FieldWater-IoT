@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openDatabase } from "../db.js";
+import { randomBytes } from "node:crypto";
+import { createLogin } from "../access.js";
 import { buildApp } from "../app.js";
 import { createProfile } from "../profiles.js";
 import { gateways, sensors } from "../status.js";
@@ -109,15 +111,33 @@ test("database failures roll back the entire MQTT delivery for broker redelivery
 test("hosted API rejects loopback and foreign browser origins and reports actual subscriber state", async t => {
   const db = setup(t);
   const origin = "https://field.lansensecloud.cn";
-  const app = buildApp(db, { logger: false, publicOrigin: origin });
+  const password = randomBytes(24).toString("hex");
+  let current = Date.now();
+  const login = await createLogin(password);
+  assert.throws(() => buildApp(db, { publicOrigin: origin }), /requires/);
+  const app = buildApp(db, { logger: false, publicOrigin: origin, login, now: () => current });
   try {
-    const create = site => app.inject({ method: "POST", url: "/api/gateways", headers: { origin: site },
+    const signIn = secret => app.inject({ method: "POST", url: "/api/login", headers: { origin },
+      payload: { username: "admin", password: secret } });
+    for (const url of ["/api/devices", "/api/mqtt/status", "/api/telemetry/export.json", "/api/audit"])
+      assert.equal((await app.inject(url)).statusCode, 401);
+    assert.equal((await signIn("invalid")).statusCode, 401);
+    const result = await signIn(password);
+    assert.equal(result.statusCode, 200);
+    assert.match(result.headers["set-cookie"], /Secure; HttpOnly; Path=\/; SameSite=Strict/);
+    const cookie = result.headers["set-cookie"].split(";")[0];
+    const create = site => app.inject({ method: "POST", url: "/api/gateways", headers: { origin: site, cookie },
       payload: { id: "test", name: "test" } });
     assert.equal((await create("http://127.0.0.1:5181")).statusCode, 403);
     assert.equal((await create("https://untrusted.invalid")).statusCode, 403);
     assert.equal((await create(origin)).statusCode, 201);
-    const state = (await app.inject("/api/mqtt/status")).json();
+    const state = (await app.inject({ url: "/api/mqtt/status", headers: { cookie } })).json();
     assert.equal(state.status, "disabled");
     assert.equal(state.configured_gateways, 1);
+    await app.inject({ method: "POST", url: "/api/logout", headers: { cookie, origin } });
+    assert.equal((await app.inject({ url: "/api/devices", headers: { cookie } })).statusCode, 401);
+    const next = (await signIn(password)).headers["set-cookie"].split(";")[0];
+    current += 8 * 3600 * 1000;
+    assert.equal((await app.inject({ url: "/api/devices", headers: { cookie: next } })).statusCode, 401);
   } finally { await app.close(); }
 });

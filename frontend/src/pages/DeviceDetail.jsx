@@ -237,7 +237,7 @@ export default function DeviceDetail() {
               }
             >
               <p className="scope-text">
-                每次修改创建新版本。历史报文保留采集时使用的档案快照；登记档案不等于协议已验证，也不会启用真实设备接收。
+                每次修改创建新版本，历史报文保留原档案快照。通用 MQTT 报文使用解析程序版本 fieldwater-json-v1，已核准的纯水位任务使用 water_mqtt_candidate。
               </p>
               {saved && (
                 <p role="status" className="success">

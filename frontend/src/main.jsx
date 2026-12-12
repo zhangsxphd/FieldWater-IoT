@@ -12,6 +12,7 @@ import {
   Leaf,
   ClipboardList,
 } from "lucide-react";
+import SignIn from "./components/SignIn.jsx";
 import Overview from "./pages/Overview.jsx";
 import Equipment from "./pages/Equipment.jsx";
 import DeviceDetail from "./pages/DeviceDetail.jsx";
@@ -19,7 +20,7 @@ import Research from "./pages/Research.jsx";
 import DataWorkspace from "./pages/DataWorkspace.jsx";
 import Diagnostics from "./pages/Diagnostics.jsx";
 import { Alarms, Settings as SettingsPage } from "./pages/Operations.jsx";
-import { Empty, RuntimeMode, State, useData } from "./shared.jsx";
+import { Empty, RuntimeMode, State, useData, post } from "./shared.jsx";
 import "./style.css";
 const nav = [
   ["/", "数据总览", LayoutDashboard],
@@ -34,10 +35,19 @@ const nav = [
 ];
 function App() {
   const health = useData("/health");
-  return <State state={health}>{data => <Workspace mode={data.mode || "live"} />}</State>;
+  return <State state={health}>{data =>
+    data.mode === "hosted" && !data.authenticated
+      ? <SignIn onLogin={health.reload} />
+      : <Workspace mode={data.mode || "live"} />
+  }</State>;
 }
 function Workspace({ mode }) {
   const demo = mode === "demo";
+  const hosted = mode === "hosted";
+  async function signOut() {
+    try { await post("/logout", {}); }
+    finally { window.location.replace("/"); }
+  }
   useEffect(() => {
     document.title = demo ? "田水智联 · 演示模式" : "田水智联 FieldWater IoT";
   }, [demo]);
@@ -55,7 +65,8 @@ function Workspace({ mode }) {
         <div className="top-right">
           {demo ? <a href="http://127.0.0.1:5181/">返回正式平台 ↗</a> : <>
             <Link to="/diagnostics">接收诊断</Link>
-            <Link to="/settings">本地环境</Link>
+            {hosted ? <button type="button" className="sign-out" onClick={signOut}>退出登录</button>
+              : <Link to="/settings">本地环境</Link>}
           </>}
         </div>
       </header>

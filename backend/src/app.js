@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { installAccess } from "./access.js";
 import { registerOperationsRoutes } from "./operations.js";
 import { registerTelemetryRoutes } from "./telemetry-api.js";
 import { recordAudit } from "./audit.js";
@@ -31,7 +32,7 @@ function groupCount(rows, key, values) {
   };
 }
 
-export function buildApp(db, { developmentUi = true, publicOrigin, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, login, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
@@ -61,7 +62,13 @@ export function buildApp(db, { developmentUi = true, publicOrigin, logger = true
         return reply.code(403).send({ error: "不允许跨站修改本地数据" });
     }
   });
-  app.get("/api/health", async () => ({ status: "ok", mode }));
+  if (publicOrigin) {
+    if (mode !== "live" || !login || !/^https:\/\/[a-z0-9.-]+$/.test(publicOrigin))
+      throw Error("Hosted FieldWater requires a dedicated login and HTTPS origin");
+    installAccess(app, login, now);
+  } else {
+    app.get("/api/health", async () => ({ status: "ok", mode }));
+  }
   app.get("/api/mqtt/status", async () => ({
     ...(app.mqtt || { status: "disabled" }),
     last_received_at: db.prepare("SELECT MAX(received_at) AS at FROM telemetry_raw WHERE mqtt_topic IS NOT NULL").get().at,
