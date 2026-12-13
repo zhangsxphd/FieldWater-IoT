@@ -22,6 +22,7 @@ import Diagnostics from "./pages/Diagnostics.jsx";
 import { Alarms, Settings as SettingsPage } from "./pages/Operations.jsx";
 import { Empty, RuntimeMode, State, useData, post } from "./shared.jsx";
 import "./style.css";
+const FieldMap = React.lazy(() => import("./map/FieldMap.jsx"));
 const nav = [
   ["/", "数据总览", LayoutDashboard],
   ["/devices", "设备管理", Cpu],
@@ -91,6 +92,9 @@ function Workspace({ mode }) {
           <Route path="/devices" element={<Equipment />} />
           <Route path="/devices/:id" element={<DeviceDetail />} />
           <Route path="/research" element={<Research />} />
+          <Route path="/research/map/:id" element={
+            <React.Suspense fallback={<p>加载田块图…</p>}><FieldMap /></React.Suspense>
+          } />
           <Route path="/monitor" element={<DataWorkspace mode="monitor" />} />
           <Route path="/history" element={<DataWorkspace mode="history" />} />
           <Route path="/analysis" element={<DataWorkspace mode="analysis" />} />

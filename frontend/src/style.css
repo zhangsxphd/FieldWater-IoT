@@ -1324,3 +1324,10 @@ summary {
   .mqtt-summary { grid-template-columns: 1fr; gap: 10px; }
   .mqtt-summary strong { display: inline; margin-left: 12px; }
 }
+
+.research-list > div > span { min-width: 0; overflow-wrap: anywhere; flex: 1; }
+.research-list > div > a { flex-shrink: 0; }
+@media (max-width: 600px) {
+  .research-list > div { flex-wrap: wrap; }
+  .research-list > div > span { flex-basis: 100%; }
+}

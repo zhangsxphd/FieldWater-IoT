@@ -70,7 +70,7 @@ export default function Research() {
           <b>01</b> 建立试验
         </span>
         <span>
-          <b>02</b> 划分小区与处理
+          <b>02</b> 绘制田块或登记小区
         </span>
         <span>
           <b>03</b> 记录安装时段
@@ -230,7 +230,7 @@ export default function Research() {
           <State state={experiments}>
             {(rows) =>
               rows.length ? (
-                <div className="device-list">
+                <div className="device-list research-list">
                   {rows.map((r) => (
                     <div key={r.id}>
                       <span>
@@ -238,6 +238,7 @@ export default function Research() {
                         <small>{r.id}</small>
                         <small>{r.description || "未填写说明"}</small>
                       </span>
+                      <Link className="secondary" to={"/research/map/" + encodeURIComponent(r.id)}>田块图</Link>
                       <Link
                         to={
                           "/history?" +
@@ -253,7 +254,7 @@ export default function Research() {
                   ))}
                 </div>
               ) : (
-                <Empty hint="登记真实试验信息，不会生成仪器或测量数据。">
+                <Empty hint="先新建试验，再打开田块图绘制小区。">
                   暂无试验档案
                 </Empty>
               )
@@ -274,7 +275,7 @@ export default function Research() {
           <State state={plots}>
             {(rows) =>
               rows.length ? (
-                <div className="device-list">
+                <div className="device-list research-list">
                   {rows.map((r) => (
                     <div key={r.id}>
                       <span>

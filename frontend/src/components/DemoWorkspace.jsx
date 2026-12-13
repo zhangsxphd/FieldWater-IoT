@@ -16,6 +16,7 @@ export function DemoOverview() {
         <p>跟随一次灌水，查看田面水位和进水流量的变化，再复核田边雨量计的一条异常样本。</p>
         <p className="demo-storage">全部读数均为示例。操作只保存在本次演示内存中。</p>
         <div className="demo-links">
+          <Link to="/research/map/demo-irrigation">打开田块图 →</Link>
           <Link to={"/monitor?" + demoLevelScope}>查看水位趋势 →</Link>
           <Link to="/alarms?sensor_id=demo-rain">练习雨量告警处置 →</Link>
         </div>
