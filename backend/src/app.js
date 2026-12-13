@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { fieldOverview } from "./field-overview.js";
 import { installAccess } from "./access.js";
 import { registerOperationsRoutes } from "./operations.js";
 import { registerTelemetryRoutes } from "./telemetry-api.js";
@@ -177,6 +178,11 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, logger
         after: db.prepare("SELECT * FROM sensors WHERE id=?").get(old.id), source: "PUT /api/devices/:id" });
     })();
     return { id: old.id };
+  });
+  const readOverview = db.transaction((experiment) => fieldOverview(db, experiment, now()));
+  app.get("/api/dashboard/field", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return readOverview(req.query.experiment_id);
   });
   app.get("/api/dashboard/summary", async () => {
     const gs = gateways(db, now()),
