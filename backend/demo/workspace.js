@@ -1,3 +1,4 @@
+import { seedDemoMap } from "./field-map.js";
 import { buildApp } from "../src/app.js";
 import { openDatabase } from "../src/db.js";
 import { ingest } from "../src/ingest.js";
@@ -47,6 +48,7 @@ function registerScenario(db, startedAt) {
     profiles.set(id, profile.id);
     createInstallation(db, { sensor_id: id, plot_id: instrument.plot, start_at: startedAt });
   }
+  seedDemoMap(db);
   return profiles;
 }
 

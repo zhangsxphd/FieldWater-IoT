@@ -105,3 +105,15 @@ test("acknowledgement, evidence-based recovery and repeat practice stay inside o
   assert.deepEqual((await get(fresh, "/api/alarms")).map(a => a.status), ["open"]);
   assert.equal((await get(fresh, "/api/demo/scenario")).raw_id, opened.raw_id);
 });
+
+test("editing the demo map is isolated and does not alter sensor readings", async t => {
+  const app = demo(t);
+  const url = "/api/experiments/demo-irrigation/map";
+  const first = await get(app, url);
+  assert.equal(first.items.find(p => p.plot_id === "demo-field").pins.length, 2);
+  const reduced = { ...first, items: [] };
+  assert.equal((await app.inject({ method: "PUT", url, payload: reduced })).statusCode, 200);
+  assert.equal((await get(app, url)).items.length, 0);
+  assert.equal((await get(app, "/api/telemetry/history?plot_id=demo-field")).total, 26);
+  assert.equal((await get(demo(t), url)).items.length, first.items.length);
+});
