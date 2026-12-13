@@ -354,7 +354,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
       )}
       {demo && id === "demo-irrigation" && (
         <div className="field-notes">
-          <span>仅供演示 · 雨量为仪表示值，不能据此判断正在降雨。</span>
+          <span>演示数据 · 雨量周期待核实</span>
           <Link to="/alarms?sensor_id=demo-rain">练习雨量告警处置 →</Link>
         </div>
       )}

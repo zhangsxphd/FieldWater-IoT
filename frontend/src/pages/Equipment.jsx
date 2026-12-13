@@ -4,7 +4,6 @@ import {
   api,
   useData,
   State,
-  Title,
   Panel,
   Empty,
   Status,
@@ -69,7 +68,7 @@ export default function Equipment() {
       setNotice(
         editing
           ? "信息已更新"
-          : "登记成功。尚无设备通信或测量记录时仍显示待接入。",
+          : "登记成功。",
       );
       gateways.reload();
       sensors.reload();
@@ -81,10 +80,21 @@ export default function Equipment() {
   }
   return (
     <>
-      <Title
-        title="设备管理"
-        description="先登记网关，再关联仪器；通信与测量时效分别配置。"
-      >
+      <div className="equipment-tools">
+        <div className="tabs">
+          <button
+            className={tab === "gateways" ? "active" : ""}
+            onClick={() => changeTab("gateways")}
+          >
+            网关管理
+          </button>
+          <button
+            className={tab === "sensors" ? "active" : ""}
+            onClick={() => changeTab("sensors")}
+          >
+            传感器管理
+          </button>
+        </div>
         <button
           className="primary"
           disabled={tab === "sensors" && !gateways.data?.length}
@@ -94,20 +104,6 @@ export default function Equipment() {
           }}
         >
           {tab === "gateways" ? "登记网关" : "登记仪器"}
-        </button>
-      </Title>
-      <div className="tabs">
-        <button
-          className={tab === "gateways" ? "active" : ""}
-          onClick={() => changeTab("gateways")}
-        >
-          网关管理
-        </button>
-        <button
-          className={tab === "sensors" ? "active" : ""}
-          onClick={() => changeTab("sensors")}
-        >
-          传感器管理
         </button>
       </div>
       {notice && (
@@ -198,9 +194,8 @@ export default function Equipment() {
             )}
             <p className="form-note">
               {tab === "gateways"
-                ? "使用 MQTT 时请填入大写 MQTT，并单独办理设备凭据。通信超时只决定网关状态。"
-                : "数据时效按该仪器自身最近有效记录判断。关联网关、编号和类型保存后不可直接变更，以保护历史归属。"}{" "}
-              未核实的字段可留空。
+                ? "MQTT 需要独立的设备凭据。"
+                : "保存后，关联网关、编号和类型不可直接更改。"}{" "}
             </p>
             {error && (
               <p role="alert" className="error">

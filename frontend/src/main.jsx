@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, NavLink, Routes, Route, Link } from "react-router-dom";
+import { BrowserRouter, NavLink, Routes, Route, Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Cpu,
@@ -43,6 +43,8 @@ function App() {
   }</State>;
 }
 function Workspace({ mode }) {
+  const { pathname } = useLocation();
+  const current = nav.find(([path]) => path === pathname)?.[1];
   const demo = mode === "demo";
   const hosted = mode === "hosted";
   async function signOut() {
@@ -80,13 +82,9 @@ function Workspace({ mode }) {
             </NavLink>
           ))}
         </nav>
-        <div className="sidebar-foot">
-          {demo ? "示例操作仅存于本机内存" : "只显示已验证的有效测量"}
-          <br />
-          接收原文独立保留
-        </div>
       </aside>
       <main>
+        {current && <h1 className="sr-only">{current}</h1>}
         <Routes>
           <Route path="/" element={<Overview />} />
           <Route path="/devices" element={<Equipment />} />

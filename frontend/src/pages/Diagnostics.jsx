@@ -5,7 +5,6 @@ import {
   useData,
   RuntimeMode,
   State,
-  Title,
   Panel,
   Empty,
   Status,
@@ -36,10 +35,6 @@ export default function Diagnostics() {
   }
   return (
     <>
-      <Title
-        title="接收诊断"
-        description="原始接收 → 身份与通信 → 协议解析 → 测量与时间质量。失败和重复记录同样保留。"
-      />
       {mode !== "demo" && <MqttStatus />}
       <Panel title="筛选接收记录">
         <State state={gateways}>
@@ -213,7 +208,7 @@ function CommunicationEvents({ gateway, sensor }) {
   return (
     <Panel title="通信事件">
       <p className="scope-text">
-        按网关 / 仪器筛选，不受上方解析状态筛选影响；通信事件不能证明测量有效。
+        仅按网关、仪器筛选
       </p>
       <State state={data}>
         {(d) =>
@@ -309,7 +304,7 @@ function RawDetail({ id, close }) {
               </p>
             )}
             <p className="scope-text">
-              原始字节（十六进制），不会覆盖或自动重解析
+              原始字节（十六进制）
             </p>
             <pre className="raw-bytes">{r.raw_payload}</pre>
             {r.profile_snapshot ? (
@@ -328,7 +323,7 @@ function RawDetail({ id, close }) {
               <>
                 <h3>此报文的解码结果</h3>
                 <p className="notice">
-                  解码结果不自动等于有效实测数据。通信、协议、测量与时间质量都需单独核对；未核实的结果不进入正常监测或统计。
+                  未通过质量核验的记录不计入监测和统计。
                 </p>
                 <div className="table-wrap">
                   <table>

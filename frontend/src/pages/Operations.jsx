@@ -5,7 +5,6 @@ import { Link, useSearchParams } from "react-router-dom";
 import {
   useData,
   State,
-  Title,
   Panel,
   Empty,
   fmt,
@@ -51,15 +50,9 @@ export function Alarms() {
   }
   return (
     <>
-      <Title
-        title="告警管理"
-        description="发现异常、复核证据、记录处理，再等待实际恢复。确认告警不会清除故障。"
-      >
-        <Refresh onClick={data.reload} />
-      </Title>
       {demo && (!params.has("sensor_id") || params.get("sensor_id") === "demo-rain") &&
         <DemoRainExercise onSample={data.reload} />}
-      <Panel title="告警范围">
+      <Panel title="告警范围" extra={<Refresh onClick={data.reload} />}>
         <form
           className="filters"
           onSubmit={(e) => {
@@ -94,9 +87,10 @@ export function Alarms() {
           <button className="primary">筛选告警</button>
           <Link to="/alarms">清除筛选</Link>
         </form>
-        <p className="form-note">
-          告警规则使用网关通信超时、仪器数据时效与最近解析结果；无接收证据或未配置超时时不会制造离线告警。测量阈值告警尚未启用。
-        </p>
+        <details className="more-info">
+          <summary>告警规则</summary>
+          <p>按网关超时、仪器时效与解析结果触发。无接收记录或未配置超时时不判离线。测量阈值告警未启用。</p>
+        </details>
       </Panel>
       {message && (
         <p className="success" role="status">
@@ -267,10 +261,6 @@ export function Settings() {
     sensors = useData("/devices");
   return (
     <>
-      <Title
-        title="系统设置与接入准备"
-        description={demo ? "查看演示环境、示例档案与本次演练的处置记录。" : "检查真实配置缺项，并追溯本地档案和处置操作。"}
-      />
       {!demo && <MqttStatus />}
       <Panel title="当前运行能力">
         <div className="settings-row">
@@ -339,7 +329,7 @@ export function Settings() {
           )}
         </State>
       </Panel>
-      <Panel title="真实接入前核查">
+      <details className="panel more-info"><summary>接入前核查</summary>
         <ol className="checklist">
           <li>核对实际网关与仪器型号、固件及串口配置，保留完整说明书版本。</li>
           <li>
@@ -352,7 +342,7 @@ export function Settings() {
             在隔离联调库验证原文、多指标、异常和重复；通过后再安排真实采集。
           </li>
         </ol>
-      </Panel>
+      </details>
       <AuditLog />
     </>
   );

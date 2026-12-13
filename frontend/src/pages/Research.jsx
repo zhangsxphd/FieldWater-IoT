@@ -4,7 +4,6 @@ import {
   useData,
   State,
   Panel,
-  Title,
   Empty,
   Refresh,
   fmt,
@@ -59,29 +58,6 @@ export default function Research() {
   }
   return (
     <>
-      <Title
-        title="试验与安装履历"
-        description="按试验、小区和仪器安装时段组织数据；迁移仪器不会重写历史归属。"
-      >
-        <Refresh onClick={reload} />
-      </Title>
-      <div className="workflow-strip">
-        <span>
-          <b>01</b> 建立试验
-        </span>
-        <span>
-          <b>02</b> 绘制田块或登记小区
-        </span>
-        <span>
-          <b>03</b> 记录安装时段
-        </span>
-        <span>
-          <b>04</b> 按归属查询与导出
-        </span>
-      </div>
-      <p className="notice">
-        安装区间包含开始时刻、不包含结束时刻。同一仪器不能存在重叠安装；缺失设备采集时间的测量保持归属未知。
-      </p>
       {success && (
         <p role="status" className="success">
           {success}
@@ -115,6 +91,9 @@ export default function Research() {
             className="form-grid"
             key={editor || closing.id}
           >
+            {(editor === "installations" || closing) && (
+              <p className="form-note wide">安装区间含起始时刻，不含结束时刻。同一仪器的安装时间不能重叠。</p>
+            )}
             {editor === "experiments" && (
               <>
                 <label>
@@ -222,10 +201,13 @@ export default function Research() {
           </form>
         </Panel>
       )}
-      <div className="dashboard-grid">
+      <div className="research-grid">
         <Panel
           title="试验档案"
-          extra={<button onClick={() => edit("experiments")}>新建试验</button>}
+          extra={<div className="row-actions">
+            <Refresh onClick={reload} />
+            <button className="primary" onClick={() => edit("experiments")}>新建试验</button>
+          </div>}
         >
           <State state={experiments}>
             {(rows) =>
@@ -236,7 +218,7 @@ export default function Research() {
                       <span>
                         <strong>{r.name}</strong>
                         <small>{r.id}</small>
-                        <small>{r.description || "未填写说明"}</small>
+                        {r.description && <small>{r.description}</small>}
                       </span>
                       <Link className="secondary" to={"/research/map/" + encodeURIComponent(r.id)}>田块图</Link>
                       <Link
@@ -254,7 +236,7 @@ export default function Research() {
                   ))}
                 </div>
               ) : (
-                <Empty hint="先新建试验，再打开田块图绘制小区。">
+                <Empty>
                   暂无试验档案
                 </Empty>
               )
@@ -275,15 +257,17 @@ export default function Research() {
           <State state={plots}>
             {(rows) =>
               rows.length ? (
-                <div className="device-list research-list">
-                  {rows.map((r) => (
+                <div className="device-list plot-catalog">
+                  {[...rows].sort((a,b)=>a.experiment_id.localeCompare(b.experiment_id) ||
+                    a.name.localeCompare(b.name,"zh-CN",{numeric:true})).map((r) => (
                     <div key={r.id}>
-                      <span>
+                      <span title={r.id}>
                         <strong>{r.name}</strong>
                         <small>
-                          {r.experiment_name} · {r.id}
+                          {experiments.data?.length > 1 && r.experiment_name + " · "}
+                          {!/^field-[0-9a-f-]{36}$/.test(r.id) && r.id + " · "}
+                          {r.treatment || "未记录处理"}
                         </small>
-                        <small>处理：{r.treatment || "未记录"}</small>
                       </span>
                       <Link
                         to={
@@ -301,7 +285,7 @@ export default function Research() {
                   ))}
                 </div>
               ) : (
-                <Empty hint="先建立试验，再添加小区及处理说明。">
+                <Empty>
                   暂无小区
                 </Empty>
               )
@@ -326,10 +310,7 @@ export default function Research() {
           </p>
         )}
         {!devices.loading && !devices.error && !devices.data?.length && (
-          <p className="notice">
-            先在<Link to="/devices?tab=sensors">设备管理</Link>
-            登记实际仪器，再建立安装关系。
-          </p>
+          <Link to="/devices?tab=sensors">登记仪器 →</Link>
         )}
         {params.get("sensor_id") && (
           <p className="scope-text">
@@ -410,7 +391,7 @@ export default function Research() {
                 </table>
               </div>
             ) : (
-              <Empty hint="记录真实安装时间；系统不会把登记时间自动作为安装时间。">
+              <Empty>
                 暂无安装记录
               </Empty>
             );

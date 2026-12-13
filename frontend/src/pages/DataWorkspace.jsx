@@ -5,7 +5,6 @@ import {
   RuntimeMode,
   State,
   Panel,
-  Title,
   Empty,
   Status,
   Pagination,
@@ -69,17 +68,18 @@ export default function DataWorkspace({ mode }) {
           </Link>
         ))}
       </div>
-      <Title
-        title={titles[mode]}
-        description="仪器、指标、单位和时间口径贯穿查询、分析与导出。"
-      />
       <State state={devices}>
         {(rows) => (
           <State state={series}>
             {() =>
               rows.length ? (
                 <>
-                  <Panel title="查询范围">
+                  <Panel title="查询范围" extra={
+                    <details className="more-info inline-help">
+                      <summary>时间口径</summary>
+                      <p>输入按本地时间，导出使用 UTC。缺少设备时间的记录不参与采集时间查询和试验归属。</p>
+                    </details>
+                  }>
                     <form
                       onSubmit={apply}
                       className="filters measurement-filters"
@@ -195,10 +195,6 @@ export default function DataWorkspace({ mode }) {
                         {error}
                       </p>
                     )}
-                    <p className="form-note">
-                      设备时间缺失的记录不进入采集时间查询，也不会凭接收时间推定试验归属。表单按浏览器本地时区输入，导出保留
-                      UTC 时间。
-                    </p>
                     {selected && (
                       <div className="scope">
                         <span>
@@ -222,9 +218,7 @@ export default function DataWorkspace({ mode }) {
                     )}
                     {selected?.type === "rainfall" && (
                       <p className="notice">
-                        雨量的累计 /
-                        时段含义、清零及溢出行为需依据实际说明书确认。当前不计算
-                        24 小时降雨量或跨记录差分。
+                        雨量周期未核实，仅显示仪表示值。
                       </p>
                     )}
                   </Panel>
@@ -338,10 +332,7 @@ function Statistics({ filters }) {
   const display = (v) =>
     v == null ? "—" : Number(v.toPrecision(7)) + " " + filters.unit;
   return (
-    <Panel
-      title="完整查询范围统计"
-      extra={<span className="scope-text">不受图表点数限制</span>}
-    >
+    <Panel title="完整查询范围统计">
       <State state={stats}>
         {(d) => (
           <>
@@ -362,8 +353,8 @@ function Statistics({ filters }) {
             </div>
             <p className="notice">
               {d.mean_allowed
-                ? "均值按完整范围内有效记录等权计算，非时间加权平均。"
-                : "指标语义未确认、包含累计读数或时段增量时，不计算算术均值或派生累计量。"}{" "}
+                ? "均值按记录等权计算。"
+                : "此范围不计算均值或派生累计量。"}{" "}
               指标语义：
               {(d.semantics || [])
                 .map((v) => semanticsLabels[v] || v)
@@ -376,11 +367,12 @@ function Statistics({ filters }) {
               <span>首条：{fmt(d.first_at)}</span>
               <span>末条：{fmt(d.last_at)}</span>
             </div>
-            <p className="form-note">
-              设备时间缺失计数口径：{d.missing_device_time_scope}
+            <details className="more-info">
+              <summary>统计口径</summary>
+              <p>设备时间缺失计数口径：{d.missing_device_time_scope}
               。质量排除口径：{d.exclusion_scope}
-              。缺失设备时间记录无法判定其采集时段，不等于该时段缺测次数。
-            </p>
+              。缺少设备时间的记录无法归属采集时段。</p>
+            </details>
           </>
         )}
       </State>

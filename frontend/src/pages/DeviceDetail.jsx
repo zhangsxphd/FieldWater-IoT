@@ -69,12 +69,7 @@ export default function DeviceDetail() {
                 </div>
               </div>
             </Panel>
-            <Panel
-              title="各指标独立状态"
-              extra={
-                <span className="scope-text">有效值与异常状态同时保留</span>
-              }
-            >
+            <Panel title="指标状态">
               {d.metrics?.length ? (
                 <div className="indicator-grid">
                   {d.metrics.map((m) => (
@@ -236,9 +231,9 @@ export default function DeviceDetail() {
                 </button>
               }
             >
-              <p className="scope-text">
-                每次修改创建新版本，历史报文保留原档案快照。通用 MQTT 报文使用解析程序版本 fieldwater-json-v1，已核准的纯水位任务使用 water_mqtt_candidate。
-              </p>
+              {showProfile && (
+                <p className="scope-text">通用 MQTT 使用 fieldwater-json-v1，已核准的纯水位任务使用 water_mqtt_candidate。</p>
+              )}
               {saved && (
                 <p role="status" className="success">
                   {saved}

@@ -29,7 +29,7 @@ export default function MqttStatus() {
               </div>)}
               <p>telemetry 用于通用 JSON，status 用于心跳和遗嘱，up 仅用于已核准的纯水位任务。设备需单独开通 Broker 凭据。</p>
             </details>
-          ) : <p className="form-note">先登记网关，通信方式选择 MQTT，关联仪器并建立指标档案。<Link to="/devices?tab=gateways">管理网关 →</Link></p>}</State>
+          ) : <p className="form-note"><Link to="/devices?tab=gateways">管理网关 →</Link></p>}</State>
         </>
       )}</State>
     </Panel>

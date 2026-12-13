@@ -101,7 +101,6 @@ export default function Overview() {
             <p className="scope-text">
               最后有效数据接收：
               {d.last_received_at ? fmt(d.last_received_at) : "暂无实测数据"}
-              。网关在线率按已登记网关计算，不代表仪器数据完整率。
             </p>
           </>
         )}
@@ -172,8 +171,8 @@ export default function Overview() {
             ) : (
               <p className="scope-text">
                 {rows.length
-                  ? "当前未发现需要处理的仪器数据状态；仍可查看接收诊断及协议档案。"
-                  : "先登记网关与仪器，再核实协议并建立试验安装记录。"}
+                  ? "仪器数据状态正常"
+                  : "暂无已登记仪器"}
               </p>
             );
           }}

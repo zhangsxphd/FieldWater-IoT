@@ -27,8 +27,6 @@ export function DemoRainExercise({ onSample }) {
         <>
           <div>
             <h2>雨量告警演练</h2>
-            <p>{sample.quality === "invalid" ? "先查看原始证据并填写确认说明，再补入有效样本，观察告警恢复。" :
-              "有效样本已到达。可在处置时间线查看恢复证据，或再次演练。"}</p>
             <small>场景时间 {fmt(sample.sample_at)} · <Link to={"/diagnostics?raw_id=" + sample.raw_id}>最近样本 #{sample.raw_id}</Link></small>
           </div>
           <button type="button" disabled={busy} onClick={() => addSample(sample.quality === "invalid" ? "valid" : "invalid")}>

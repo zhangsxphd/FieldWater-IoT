@@ -74,7 +74,10 @@ const root = resolve(__dirname, "..");
       await page.goto(base + route, {
         waitUntil: "networkidle",
       });
-      assert.ok((await page.locator("main").innerText()).length > 40);
+      assert.equal(await page.locator("main .page-title, main .workflow-strip").count(), 0, route);
+      assert.equal(await page.locator("main h1.sr-only").count(), 1, route);
+      assert.ok(await page.locator("main .panel").first().isVisible(), route);
+      assert.doesNotMatch(await page.locator("main").innerText(), /先登记网关，再关联仪器|按试验、小区和仪器安装时段组织数据/);
       assert.equal(await page.locator("vite-error-overlay").count(), 0);
     }
     await page.getByRole("link", { name: "设备管理", exact: true }).click();
