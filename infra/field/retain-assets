@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Run before switching current, including before a rollback.
+set -euo pipefail
+cd /srv/field
+release=current
+if (( $# )); then
+    [[ $# == 1 && "$1" =~ ^[0-9a-f]{40}$ ]] || exit 2
+    release=releases/$1
+fi
+dest=shared/public/assets
+install -d -m 0755 shared/public "$dest"
+entry=false
+for file in "$release"/frontend/dist/assets/*; do
+    name=${file##*/}
+    [[ "$name" =~ ^[a-zA-Z0-9_-]+-[a-zA-Z0-9_-]{8,}\.(js|css)$ ]] || continue
+    [[ -f "$file" && ! -L "$file" ]] || exit 1
+    if [[ -e "$dest/$name" ]]; then
+        cmp "$file" "$dest/$name"
+    else
+        install -m 0644 "$file" "$dest/$name"
+    fi
+    if [[ "$name" == index-*.js ]]; then entry=true; fi
+done
+if [[ "$entry" != true ]]; then
+    echo "No hashed entry script in $release" >&2
+    exit 1
+fi

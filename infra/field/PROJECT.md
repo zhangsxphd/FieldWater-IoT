@@ -23,6 +23,8 @@
 
 ## 发布和回退
 
+首页和深链接的 HTML 使用 `no-store`，避免发布后继续引用过期文件。每次切换 `current` 前（包括回退），以 root 运行 `/srv/field/ops/retain-assets`，将当前版本带哈希的 JS、CSS 留在 `shared/public/assets`。同名不同内容时停止发布。Nginx 先查活动版本，再查留存资源。此目录只放已公开的构建资源，不放源码、配置或数据。切换后检查首页和深链接的缓存头、旧入口及田块图脚本和样式返回 200，未发布的资源返回 404。
+
 确认本地 main 已推送并核对 SHA，运行后端和浏览器测试，构建前端。用 git archive 从同一提交导出源码，保留锁文件，按目标 Linux 的 Node 版本执行 npm ci 和原生模块验证。每个版本使用独立 release 目录。首次上线先准备独立服务用户、SQLite 目录、访问校验文件、MQTT TLS 与 ACL。Nginx HTTP 站点提供 `shared/acme`，先签发域名证书再配置 HTTPS。变更前检查目标路径，先执行 nginx -t 再 reload。
 
 后续发布先按 BACKUP.md 验证独立备份。记录当前链接，将新链接原子切换到新 release 后重启 field。验证 HTTPS、未登录访问限制、登录和 MQTT 订阅。若失败，将 current 指回上个兼容版本并重启 field，数据库恢复只能写入新路径。应用更新无需重启其他项目。停用时只禁用 field、field-mqtt 和本站 Nginx 配置及证书钩子，保留独立业务库和备份。
