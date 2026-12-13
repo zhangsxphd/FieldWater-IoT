@@ -101,8 +101,20 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
   const [editingSite, openSite] = useState(false);
   const [basemap, setBase] = useState(null);
   const [mapError, failMap] = useState(false);
-  const site = map.site;
-  const showBase = data.amap_enabled && site && !mapError && (basemap ?? !!site.anchor);
+  const deviceSites = stations
+    .filter((s) => s.reported_position)
+    .map((s) => ({
+      ...s.reported_position,
+      sensor_id: s.sensor_id,
+      installation_id: s.installation_id,
+      name: s.name,
+      plot_label: s.plot_label,
+      plot_id: s.plot_id,
+    }))
+    .sort((a, b) => b.observed_at.localeCompare(a.observed_at));
+  const site = map.site || deviceSites[0];
+  const automatic = !map.site && !!deviceSites.length;
+  const showBase = data.amap_enabled && site && !mapError && (basemap ?? (!!site.anchor || automatic));
   function changeSite(next) {
     openSite(false);
     setBase(!!next.site?.anchor);
@@ -180,10 +192,10 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
             onClick={() => openSite(true)}
             className="site-button"
             title={site?.name}
-            aria-label={site ? "修改场地位置" : "标位置"}
+            aria-label={map.site ? "修改场地位置" : "标位置"}
           >
             <MapPin size={15} />
-            <span>{site?.name || "标位置"}</span>
+            <span>{automatic ? "设备上报位置" : site?.name || "标位置"}</span>
           </button>
           <button onClick={refresh}>
             <RefreshCw size={14} />
@@ -262,7 +274,14 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                     href={markerUrl(site)}
                     target="_blank"
                     rel="noreferrer"
-                    title={site.name + " · " + site.lng + "," + site.lat}
+                    title={
+                      (automatic ? "设备上报 · " + site.observed_at + " · " : "") +
+                      site.name +
+                      " · " +
+                      site.lng +
+                      "," +
+                      site.lat
+                    }
                   >
                     高德地图 ↗
                   </a>
@@ -277,6 +296,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                 <AmapLayer
                   key={[site.lng, site.lat, site.heading].join(",")}
                   site={site}
+                  reported={automatic ? deviceSites : []}
                   fitId={fit}
                   onFail={() => failMap(true)}
                   plan={{

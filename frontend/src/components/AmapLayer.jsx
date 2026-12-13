@@ -6,7 +6,7 @@ import { Feature, Patterns } from "../map/Features.jsx";
 import { StationPins } from "./FieldReadings.jsx";
 
 let pending;
-async function loadSdk() {
+export async function loadSdk() {
   if (window.AMap?.Map) return window.AMap;
   if (!pending)
     pending = api("/field-map/sdk", { signal: AbortSignal.timeout(7000) })
@@ -86,7 +86,7 @@ function Overlay({ plan, view, site }) {
   );
 }
 
-export default function AmapLayer({ site, plan, onPick, onFail, fitId }) {
+export default function AmapLayer({ site, plan, onPick, onFail, fitId, reported = [] }) {
   const target = useRef(null),
     instance = useRef(null);
   const [view, setView] = useState(null);
@@ -192,7 +192,25 @@ export default function AmapLayer({ site, plan, onPick, onFail, fitId }) {
         </div>
       )}
       {ready && showPlan && <Overlay plan={plan} view={view} site={site} />}
-      {ready && view && !showPlan && (
+      {ready &&
+        reported.map((p) => {
+          const pix = instance.current?.lngLatToContainer(new window.AMap.LngLat(p.lng, p.lat));
+          if (!pix) return null;
+          return (
+            <button
+              key={p.sensor_id}
+              className="amap-reported"
+              style={{ left: pix.x, top: pix.y }}
+              onClick={() => plan?.locate(p)}
+              title={p.name + " · " + p.observed_at}
+              aria-label={"上报位置 " + p.name}
+            >
+              <MapPin size={21} />
+              <span>{p.plot_label || p.name}</span>
+            </button>
+          );
+        })}
+      {ready && view && !showPlan && !reported.length && (
         <div className="amap-point" style={{ left: view.tx, top: view.ty }}>
           <MapPin size={26} />
           <span>{site.name}</span>

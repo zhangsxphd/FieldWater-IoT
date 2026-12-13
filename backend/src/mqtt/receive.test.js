@@ -141,3 +141,27 @@ test("hosted API rejects loopback and foreign browser origins and reports actual
     assert.equal((await app.inject({ url: "/api/devices", headers: { cookie: next } })).statusCode, 401);
   } finally { await app.close(); }
 });
+
+test("optional reported coordinates keep provenance and never use unknown, duplicate or out-of-installation locations",async t=>{
+  const db=setup(t);
+  const {reportedPosition}=await import("../reported-position.js");
+  const location={longitude:110,latitude:31,coordinate_system:"WGS84",quality:"valid"};
+  const locate=()=>reportedPosition(db,"level",gateway,time,time);
+  assert.equal(locate(),null);
+  for (const [i,changes] of [{quality:"invalid"},{coordinate_system:"unknown"},{longitude:0,latitude:0},{latitude:91},{longitude:"110"}].entries()){
+    const raw=send(db,{...base,message_id:"bad-location-"+i,location:{...location,...changes}});
+    assert.equal(raw.parse_status,"parsed");
+    assert.equal(locate(),null);
+  }
+  const raw=send(db,{...base,message_id:"position",location});
+  assert.equal(locate().crs,"GCJ-02");
+  assert.ok(locate().lng>110 && locate().lng<110.01);
+  assert.deepEqual(locate().original,{lng:110,lat:31,crs:"WGS84"});
+  assert.equal(locate().raw_id,raw.id);
+  send(db,{...base,message_id:"position",location});
+  assert.equal(locate().raw_id,raw.id);
+  send(db,{...base,message_id:"unverified-time",device_timestamp:null,location:{...location,longitude:111}});
+  assert.equal(locate().original.lng,110);
+  assert.equal(reportedPosition(db,"level",gateway,new Date(now+1).toISOString(),new Date(now+1000).toISOString()),null);
+  assert.equal(reportedPosition(db,"rain",gateway,time,time),null);
+});

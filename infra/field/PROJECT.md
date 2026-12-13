@@ -11,6 +11,12 @@
 
 使用 `node backend/scripts/create-login.js 账号名` 从标准输入读取 20 到 256 个字符的独立密码。将输出直接重定向到私有临时文件，账号可使用字母、数字、点、连字符和下划线。仅把账号和校验材料通过受保护的通道送到服务器，原子替换 `shared/private/login.json`，属主 root，属组 fieldwater，权限 0640。重启 field 并验证新登录、旧账号拒绝及 MQTT 订阅。网站登录与仪器认证彼此独立。
 
+## 高德地图
+
+为 FieldWater 单独申请的 JS API 配置保存在 `shared/private/amap.json`，属主 root、属组 fieldwater、权限 0640。服务通过 `FIELDWATER_AMAP_FILE` 读取。JSON 的 `jsKey` 供登录后加载浏览器 SDK，`securityCode` 仅由本站固定上游代理使用。Nginx 为高德 SDK 开放必要的脚本、图块和连接来源，私有密钥不进入源码或前端构建。更新前验证样式、GCJ-02 点位和 WGS84 转换。
+
+场地不预设实际坐标。后续有效 MQTT 报文中的位置按当前仪器和安装时段显示。单个网关位置不能确定田块尺寸和方向，图形叠加仍按实际设计核准。
+
 ## 设备开户
 
 按 `docs/MQTT_PROTOCOL.md` 核准实际任务、档案与安装记录。使用 `sudo /srv/field/ops/enroll-gateway 网关编号` 为已登记网关签发独立密码和精确主题权限。MQTTS 设备端口为 8885，订阅端仅回环 1885。开户前核对云防火墙入站来源，按实际需要放行。网站通过 443 访问。设备凭据与网站账号分开管理。已有身份不会被脚本覆盖。修改或撤销 ACL 前备份认证文件，重载并验证是否已阻止已有连接。硬件联调须另行安排。

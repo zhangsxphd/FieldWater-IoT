@@ -29,7 +29,7 @@ class TestMap {
   }
   destroy(){this.el.removeEventListener('click',this.click)}
 }
-window.AMap={Map:TestMap,LngLat};`;
+window.AMap={Map:TestMap,LngLat,convertFrom:(coords,system,cb)=>cb("complete",{locations:[new LngLat(coords[0],coords[1])]})};`;
 
 async function run() {
   const { startLocalPreview } = await import("../frontend/scripts/local-preview.mjs");
@@ -132,6 +132,18 @@ async function run() {
     await page.reload();
     await page.locator(".site-failed").waitFor();
     assert.equal(await page.locator(".fm-canvas .station-pin").count(), 2);
+    fail=false;
+    await page.route("**/api/dashboard/field*",async route=>{
+      const response=await route.fetch();
+      const data=await response.json();
+      delete data.map.site;
+      data.stations[0].reported_position={lng:110,lat:31,crs:"WGS84",raw_id:1,observed_at:data.at};
+      await route.fulfill({json:data});
+    });
+    await page.reload();
+    await page.getByRole("button",{name:"上报位置 田面水位计"}).waitFor();
+    assert.equal(await page.locator(".geo-overlay").count(),0);
+    assert.match(await page.locator(".site-button").innerText(),/设备上报位置/);
     assert.deepEqual(errors, []);
     console.log(
       "PASS: isolated AMap adapter, click to locate, center only, oriented overlay, zoom and SDK failure fallback",

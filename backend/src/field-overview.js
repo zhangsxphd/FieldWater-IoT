@@ -2,6 +2,7 @@ import { readMap } from "./field-map.js";
 import { trustedMeasurement } from "./quality.js";
 import { sensors } from "./status.js";
 import { id } from "./validation.js";
+import { reportedPosition } from "./reported-position.js";
 
 // One read snapshot for the map, active installations and recent observations.
 // A marker can outlive an installation. Never transfer its coordinates to a later one.
@@ -75,6 +76,7 @@ export function fieldOverview(db, requested, time) {
       sensor_id: d.id,
       name: d.name,
       type: d.type,
+      reported_position: reportedPosition(db,d.id,d.gateway_id,installation.start_at,at),
       gateway_status: d.gateway_status,
       sensor_status: d.data_status,
       display_scope: d.type === "rainfall" ? "experiment" : "plot",

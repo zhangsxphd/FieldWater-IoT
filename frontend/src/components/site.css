@@ -41,6 +41,7 @@
 .geo-overlay .fm-paper{background:none}
 .amap-point{position:absolute;transform:translate(-50%,-100%);color:#126449;display:grid;justify-items:center}
 .amap-point span{order:-1;font-size:13px;white-space:nowrap;padding:5px 10px;background:white;box-shadow:0 2px 12px #34563d29;border-radius:5px}
+.field-plan button.amap-reported {position:absolute;display:grid;justify-items:center;gap:2px;transform:translate(-50%,-100%);padding:5px 7px;font-size:12px;color:#17543c;background:#fffffff2;border-radius:5px;border:1px solid #b9cbbd}
 .amap-point svg,.field-plan .amap-point svg:not(.fm-paper){height:25px;width:25px;fill:white}
 .amap-buttons{position:absolute;display:grid;right:10px;bottom:30px}
 .amap-buttons button,.field-plan .amap-buttons button{padding:7px}
