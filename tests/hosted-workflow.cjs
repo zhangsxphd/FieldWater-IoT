@@ -12,7 +12,7 @@ async function run() {
   const db = openDatabase(":memory:");
   const password = randomBytes(24).toString("hex");
   const origin = "https://field.lansensecloud.cn";
-  const app = buildApp(db, { publicOrigin: origin, login: await createLogin(password), logger: false });
+  const app = buildApp(db, { publicOrigin: origin, login: await createLogin(password, "operator-test"), logger: false });
   app.addHook("onClose", async () => db.close());
   const server = await startLocalPreview(app);
   const base = "http://127.0.0.1:" + server.httpServer.address().port;
@@ -43,7 +43,7 @@ async function run() {
     await page.getByRole("heading", { name: "登录监测平台" }).waitFor();
     assert.equal(await page.locator("nav").count(), 0);
     await shot("field-sign-in");
-    await page.getByLabel("账号").fill("admin");
+    await page.getByLabel("账号").fill("operator-test");
     await page.getByLabel("密码").fill(password);
     await page.getByRole("button", { name: "登录" }).click();
     await page.getByRole("heading", { name: "MQTT 接收通道" }).waitFor();

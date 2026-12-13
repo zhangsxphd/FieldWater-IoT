@@ -7,13 +7,20 @@ const ttl = 8 * 3600;
 const attributes = "; Secure; HttpOnly; Path=/; SameSite=Strict";
 const cookie = req => req.headers.cookie?.split(/;\s*/).find(c => c.startsWith(cookieName + "="))?.slice(cookieName.length + 1);
 
-export async function createLogin(password) {
-  if (typeof password !== "string" || password.length < 20) throw Error("FieldWater needs an independent login password");
-  const salt = randomBytes(16).toString("hex");
-  return { salt, hash: (await derive(password, salt, 64)).toString("hex") };
+function accountName(value) {
+  if (typeof value !== "string" || !/^[a-zA-Z0-9_.-]{1,64}$/.test(value))
+    throw Error("Invalid FieldWater account name");
+  return value;
 }
 
-export function installAccess(app, { salt, hash }, now) {
+export async function createLogin(password, username = "admin") {
+  if (typeof password !== "string" || password.length < 20 || password.length > 256) throw Error("FieldWater needs an independent login password");
+  const salt = randomBytes(16).toString("hex");
+  return { username: accountName(username), salt, hash: (await derive(password, salt, 64)).toString("hex") };
+}
+
+export function installAccess(app, { salt, hash, username: configuredName = "admin" }, now) {
+  const account = accountName(configuredName);
   if (!/^[0-9a-f]{32}$/.test(salt) || !/^[0-9a-f]{128}$/.test(hash)) throw Error("Invalid FieldWater login file");
   const sessions = new Map();
   const signedIn = req => (sessions.get(cookie(req)) || 0) > now();
@@ -28,7 +35,7 @@ export function installAccess(app, { salt, hash }, now) {
     const { username, password } = req.body || {};
     const validInput = typeof password === "string" && password.length <= 256;
     const candidate = await derive(validInput ? password : "", salt, 64);
-    if (!timingSafeEqual(candidate, Buffer.from(hash, "hex")) || username !== "admin")
+    if (!timingSafeEqual(candidate, Buffer.from(hash, "hex")) || username !== account)
       return reply.code(401).send({ error: "账号或密码有误" });
     for (const [token, expiry] of sessions) if (expiry <= now()) sessions.delete(token);
     sessions.delete(cookie(req));

@@ -1,11 +1,15 @@
 # 田水智联 FieldWater IoT
 
-线上目录为 `/srv/field`。站点 https://field.lansensecloud.cn 使用独立 Nginx 虚拟主机、管理员登录和 HTTPS。程序仅在 127.0.0.1:3181 监听。站点账号为 admin，登录会话为 8 小时，服务重启会清除会话。登录密码以 scrypt 校验值保存。登录接口由 Nginx 按来源限速。单管理员的操作记录只追溯账户，不能区分共享同一账户的操作者。
+线上目录为 `/srv/field`。站点 https://field.lansensecloud.cn 使用独立 Nginx 虚拟主机、管理员登录和 HTTPS。程序仅在 127.0.0.1:3181 监听。站点账号读取独立登录文件中的 username 字段，旧文件缺少该字段时兼容 admin。登录会话为 8 小时，服务重启会清除会话。登录密码以 scrypt 校验值保存。登录接口由 Nginx 按来源限速。单管理员的操作记录只追溯账户，不能区分共享同一账户的操作者。
 
 - `releases/<commit>` 保存以 GitHub main 提交打包的后端和已构建静态页面。`current` 指向活动版本，`source` 指向对应源码。正式包不含本地演示入口、测试数据库和设备密码。
 - `shared/data` 为业务库，`shared/private` 为登录校验值、独立订阅密码及回环证书，`shared/broker` 为独立 Mosquitto 实例的 TLS、ACL 和持久会话。设备明文凭据仅保存在 root 私有目录 `shared/gateways`。
 - `ops` 存放配置及运维命令。`logs` 存放站点访问与错误日志，使用系统日志轮转。服务日志由 `journalctl -u field -u field-mqtt` 查看。Nginx 配置文件为 `/etc/nginx/conf.d/field-http.conf` 和 `field-https.conf`。
 - 系统 Node.js 22、Mosquitto 2.0.23、Nginx 与 Certbot 提供运行环境。TLS 证书由本站的 HTTP-01 webroot 验证，续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/field` 只处理本站证书。回环订阅端使用独立固定证书，轮换时同时更新订阅端信任文件并重启两个 field 服务。
+
+## 网站账号轮换
+
+使用 `node backend/scripts/create-login.js 账号名` 从标准输入读取 20 到 256 个字符的独立密码。将输出直接重定向到私有临时文件，账号可使用字母、数字、点、连字符和下划线。仅把账号和校验材料通过受保护的通道送到服务器，原子替换 `shared/private/login.json`，属主 root，属组 fieldwater，权限 0640。重启 field 并验证新登录、旧账号拒绝及 MQTT 订阅。网站登录与仪器认证彼此独立。
 
 ## 设备开户
 
