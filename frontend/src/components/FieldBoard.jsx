@@ -1,9 +1,20 @@
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Map as MapIcon, PencilLine, Pause, Play, RotateCcw, Activity, X } from "lucide-react";
+import {
+  Map as MapIcon,
+  PencilLine,
+  Pause,
+  Play,
+  RotateCcw,
+  Activity,
+  X,
+  Table2,
+  RefreshCw,
+} from "lucide-react";
 import { isPlot } from "../map/model.js";
 import Canvas from "../map/Canvas.jsx";
-import { stationReading, StationPins, StationRow } from "./FieldReadings.jsx";
+import { stationReading, StationPins, StationRow, SharedRain } from "./FieldReadings.jsx";
+import { PlotPicker, PlotOverview } from "./PlotOverview.jsx";
 import { fmt } from "../shared.jsx";
 import "../map/map.css";
 import "./field-board.css";
@@ -75,12 +86,13 @@ function Timeline({ frames, replay, disabled }) {
   );
 }
 
-export default function FieldBoard({ snapshot, demo }) {
+export default function FieldBoard({ snapshot, demo, refresh }) {
   const { data, error, select } = snapshot;
   const { at, map, experiments, experiment_id: id, stations } = data;
   const name = experiments.find((e) => e.id === id).name;
   const [target, focus] = useState({});
   const [fit, reset] = useState(0);
+  const [compare, showComparison] = useState(false);
   const [motion, animate] = useState(true);
   const items = map.items.map((t) => (t.pins ? { ...t, pins: [] } : t));
   const selected = items.find((t) => t.key === target.key);
@@ -94,10 +106,23 @@ export default function FieldBoard({ snapshot, demo }) {
       : [];
   const replay = useReplay(frames, !!error);
   const { frame } = replay;
-  const rows = stations
+  const readings = stations
     .map((s) => stationReading(s, frame, !!error))
     .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
-  const hits = selected?.plot_id ? rows.filter((r) => r.plot_id === selected.plot_id) : [];
+  const shared = (r) => r.display_scope === "experiment" || r.type === "rainfall";
+  const gauges = readings.filter(shared);
+  const rows = readings.filter((r) => !shared(r));
+  const plots = items
+    .filter(isPlot)
+    .sort((a, b) => a.label.localeCompare(b.label, "zh-CN", { numeric: true }));
+  const plot = isPlot(selected) ? selected : null;
+  const hits = plot ? rows.filter((r) => r.plot_id === plot.plot_id) : [];
+  const visible = plot ? hits : rows;
+  function pick(p) {
+    focus({ key: p?.key });
+    showComparison(false);
+    reset((v) => v + 1);
+  }
   function locate(r) {
     if (target.pin === r.installation_id) return focus({});
     focus({ key: items.find((t) => t.plot_id === r.plot_id)?.key, pin: r.installation_id });
@@ -130,6 +155,10 @@ export default function FieldBoard({ snapshot, demo }) {
                 : "每 5 秒刷新 · " + new Date(at).toLocaleTimeString("zh-CN", { hour12: false })}
         </span>
         <div className="field-actions">
+          <button onClick={refresh}>
+            <RefreshCw size={14} />
+            刷新
+          </button>
           <button onClick={() => animate(!motion)} aria-pressed={motion}>
             <Activity size={15} />
             {motion ? "关闭动效" : "开启动效"}
@@ -146,65 +175,96 @@ export default function FieldBoard({ snapshot, demo }) {
           <button onClick={snapshot.reload}>重试</button>
         </div>
       )}
-      <div className="field-body">
-        <div className="field-view">
-          <div className="fm field-plan" data-stream={!!demoChannel}>
-            <Canvas
-              items={items}
-              mode={map.mode}
-              selected={selected}
-              select={(t) => focus({ key: t?.key })}
-              editing={false}
-              tool="select"
-              vertices={[]}
-              fitId={map.version + "-" + fit}
-              overlay={(view) => (
-                <StationPins
-                  view={view}
-                  rows={rows}
-                  active={target.pin}
-                  select={locate}
-                  moving={moving}
-                />
-              )}
-            />
-            {selected && (
-              <button className="field-selection" onClick={() => focus({})} aria-label="清除选择">
-                {selected.label}
-                {isPlot(selected)
-                  ? hits.length
-                    ? " · " + hits.length + " 台仪器"
-                    : " · 暂无在用仪器"
-                  : ""}
-                <X size={14} />
-              </button>
-            )}
-          </div>
-          {frames.length > 1 && <Timeline frames={frames} disabled={!!error} replay={replay} />}
-        </div>
-        <div className="field-list" data-count={Math.min(3, rows.length)}>
-          {rows.length ? (
-            rows.map((r) => (
-              <StationRow
-                key={r.installation_id}
-                reading={r}
-                demo={demo}
-                experiment={id}
-                frame={frame}
-                selected={target.pin ? r.installation_id === target.pin : hits.includes(r)}
-                onSelect={() => {
-                  locate(r);
-                  reset((v) => v + 1);
-                }}
-              />
-            ))
+      <div className="field-context">
+        <SharedRain gauges={gauges} demo={demo} experiment={id} />
+        <button
+          className="compare-toggle"
+          aria-pressed={compare}
+          onClick={() => showComparison(!compare)}
+        >
+          {compare ? (
+            <>
+              <MapIcon size={15} />
+              返回地图
+            </>
           ) : (
-            <div className="empty">
-              田块尚未关联在用仪器<Link to="/research">登记安装记录 →</Link>
-            </div>
+            <>
+              <Table2 size={15} />
+              田块对照
+            </>
           )}
-        </div>
+        </button>
       </div>
+      {compare ? (
+        <>
+          <PlotOverview plots={plots} rows={rows} onPick={pick} experiment={id} />
+          {frames.length > 1 && <Timeline frames={frames} disabled={!!error} replay={replay} />}
+        </>
+      ) : (
+        <div className="field-body">
+          <div className="field-view">
+            <div className="fm field-plan" data-stream={!!demoChannel}>
+              <Canvas
+                items={items}
+                mode={map.mode}
+                selected={selected}
+                select={(t) => focus({ key: t?.key })}
+                editing={false}
+                tool="select"
+                vertices={[]}
+                fitId={map.version + "-" + fit}
+                overlay={(view) => (
+                  <StationPins
+                    view={view}
+                    rows={rows}
+                    active={target.pin}
+                    select={locate}
+                    moving={moving}
+                  />
+                )}
+              />
+              {selected && (
+                <button className="field-selection" onClick={() => focus({})} aria-label="清除选择">
+                  {selected.label}
+                  {isPlot(selected)
+                    ? hits.length
+                      ? " · " + hits.length + " 台仪器"
+                      : " · 暂无在用仪器"
+                    : ""}
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+            {frames.length > 1 && <Timeline frames={frames} disabled={!!error} replay={replay} />}
+          </div>
+          <div className="field-aside">
+            <PlotPicker plots={plots} plot={plot} onPick={pick} />
+            <div className="field-list" data-count={Math.min(2, visible.length)}>
+              {visible.length ? (
+                visible.map((r) => (
+                  <StationRow
+                    key={r.installation_id}
+                    reading={r}
+                    demo={demo}
+                    experiment={id}
+                    frame={frame}
+                    selected={target.pin ? r.installation_id === target.pin : hits.includes(r)}
+                    onSelect={() => {
+                      locate(r);
+                      reset((v) => v + 1);
+                    }}
+                  />
+                ))
+              ) : (
+                <div className="empty">
+                  {plot ? plot.label + " 暂无在用水位计或流量计" : "当前试验图上尚无在用水位计或流量计"}
+                  <Link to="/research">登记安装记录 →</Link>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       {demo && id === "demo-irrigation" && (
         <div className="field-notes">
           <span>仅供演示 · 雨量为仪表示值，不能据此判断正在降雨。</span>

@@ -42,22 +42,41 @@ async function run() {
     const channel = page.locator('[data-feature="channel"] polyline:last-child');
     const animation = async () => channel.evaluate(e => getComputedStyle(e).animationName);
     assert.equal(await page.locator(".station-number").count(), 3);
-    assert.equal(await page.locator(".station-pin").count(), 3);
+    assert.equal(await page.locator(".station-pin").count(), 2);
     for (const id of ["level", "flow", "rain"]) assert.equal(await row(id).locator("circle").count(), 13);
-    assert.match(await row("rain").innerText(), /1\.8 mm/);
+    assert.match(await row("rain").innerText(), /1\.8\s+mm/);
     assert.match(await row("rain").innerText(), /最近数据异常/);
-    assert.match(await pin("rainfall").innerText(), /上次有效/);
-    assert.equal(await pin("rainfall").getAttribute("data-pulse"), "false");
+    assert.equal(await page.locator(".page-title").count(), 0);
+    assert.equal(await pin("rainfall").count(), 0);
+    assert.match(await row("rain").innerText(), /全场雨量/);
+    assert.match(await row("rain").innerText(), /上次有效/);
     assert.equal(await animation(), "none");
     await screenshot("demo-overview-desktop");
-    await pin("rainfall").click();
-    assert.equal(await row("rain").getAttribute("data-active"), "true");
-    assert.match(await button("清除选择").innerText(), /A03 · 2 台仪器/);
+    await pin("water_level").click();
+    assert.equal(await row("level").getAttribute("data-active"), "true");
+    assert.equal(await row("flow").count(), 0);
+    assert.match(await button("清除选择").innerText(), /A03 · 1 台仪器/);
     await page.locator('[data-feature="B03"]').click();
     assert.match(await button("清除选择").innerText(), /B03 · 暂无在用仪器/);
-    assert.equal(await page.locator('.station-row[data-active="true"]').count(), 0);
-    await row("flow").locator(".station-focus").click();
+    assert.equal(await page.locator('.station-row').count(), 0);
+    assert.equal(await row("rain").count(), 1);
+    await button("下一田块").click();
+    assert.match(await button("清除选择").innerText(), /B04/);
+    await button("田块对照").click();
+    const table = page.getByRole("table", { name: "田块水位与流量对照" });
+    assert.equal(await table.locator("tbody tr").count(), 10);
+    assert.doesNotMatch(await table.innerText(), /雨量|1\.8\s+mm/);
+    assert.equal(await row("rain").count(), 1);
+    await page.getByLabel("只看已装仪器").check();
+    assert.equal(await table.locator("tbody tr").count(), 2);
+    await page.getByLabel("查找田块编号").fill("b0");
+    assert.equal(await table.locator("tbody tr").count(), 1);
+    assert.match(await table.innerText(), /0 m³\/h/);
+    await button("定位田块 B01").click();
     assert.match(await button("清除选择").innerText(), /B01 · 1 台仪器/);
+    assert.equal(await row("level").count(), 0);
+    assert.equal(await row("rain").count(), 1);
+    await screenshot("demo-plot-focus");
     await button("清除选择").click();
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await button("回放灌溉").click();
@@ -69,7 +88,7 @@ async function run() {
     await slider.fill("7");
     assert.match(await row("level").innerText(), /3\.8 cm/);
     assert.match(await row("flow").innerText(), /4\.2 m³\/h/);
-    assert.match(await row("rain").innerText(), /0\.8 mm/);
+    assert.match(await row("rain").innerText(), /0\.8\s+mm/);
     assert.doesNotMatch(await row("rain").innerText(), /上次有效/);
     await button("继续回放").click();
     await screenshot("demo-field-replay");
@@ -98,10 +117,10 @@ async function run() {
     await open("/");
 
     for (const [index, metric] of ["田面水位", "瞬时流量", "雨量示值"].entries()) {
-      await page.locator(".station-row").nth(index).getByRole("link", { name: "查看指标趋势 →" }).click();
+      await row(["level","flow","rain"][index]).getByRole("link", { name: "查看指标趋势 →" }).click();
       await page.locator(".chart circle").first().waitFor();
       assert.equal(new URL(page.url()).searchParams.get("measurement_code"), metric);
-      assert.equal(new URL(page.url()).searchParams.get("plot_id"), index === 1 ? "demo-inlet" : "demo-field");
+      assert.equal(new URL(page.url()).searchParams.get("plot_id"), ["demo-field", "demo-inlet", null][index]);
       assert.equal(await page.locator(".chart circle").count(), 13);
       await nav("数据总览").click();
     }
@@ -157,6 +176,11 @@ async function run() {
     await open("/");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
     await screenshot("demo-overview-mobile");
+    await button("田块对照").click();
+    await screenshot("demo-plot-comparison");
+    assert.equal(await table.locator("tbody tr").count(), 10);
+    assert.ok(await table.evaluate(t=>t.offsetWidth<=t.parentElement.clientWidth));
+    await button("返回地图").click();
     for (const id of ["level", "flow", "rain"]) {
       const number = await row(id).locator(".station-number").boundingBox();
       assert.ok(number && number.y + number.height < 780, "readings visible above mobile navigation");
@@ -174,7 +198,7 @@ async function run() {
     const response = await page.request.post(origin + "/api/demo/rain-sample", { data: { quality: "valid" } });
     assert.ok(response.ok());
     await row("rain").locator(".station-warning").waitFor({ state: "detached", timeout: 12000 });
-    assert.equal(await pin("rainfall").getAttribute("data-warning"), "false");
+    assert.equal(await row("rain").locator(".station-prior").count(), 0);
     assert.equal(await row("level").getAttribute("data-active"), "true", "polling retains the selected station");
     assert.deepEqual([...origins], [origin], "all demo operations use only the isolated instance");
     assert.deepEqual(errors, []);

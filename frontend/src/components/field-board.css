@@ -42,11 +42,12 @@
 .field-timeline .play-samples {color:white;background:#155740;border:0;padding:9px 14px}
 .field-timeline .play-samples:hover {background:#0c402c}
 .field-timeline .sample-count,.end-replay {width:78px;text-align:center}
-.field-list {border-left:1px solid var(--line);display:flex;flex-direction:column;max-height:clamp(560px,52cqw,760px);overflow:auto}
+.field-aside {border-left:1px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.field-list {display:flex;flex-direction:column;max-height:clamp(460px,46cqw,660px);flex:1;overflow:auto}
 .field-board .water_level {--accent:#116993}
 .field-board .rainfall {--accent:#68599b}
 .field-board .electromagnetic_flow {--accent:#117660}
-.station-row {flex:1;display:flex;flex-direction:column;justify-content:center;min-width:0;padding:15px 19px;position:relative}
+.station-row {flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;min-width:0;padding:15px 19px;position:relative}
 .station-row+.station-row {border-top:1px solid #e4ece5}
 .station-row:hover {background:#f7faf8}
 .station-row[data-active=true] {box-shadow:inset 3px 0 var(--accent);background:color-mix(in srgb,var(--accent) 6%,white)}
@@ -92,7 +93,7 @@
 @container (max-width:740px){
   .field-body {grid-template-columns:minmax(0,1fr)}
   .field-plan {min-height:clamp(254px,61cqw,385px)}
-  .field-list {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-left:0;border-top:1px solid var(--line);max-height:445px}
+  .field-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));border-left:0;border-top:1px solid var(--line);max-height:445px}
   .station-row {padding:16px}
   .station-row+.station-row {border-top:0;border-left:1px solid var(--line)}
   .station-measure {flex-wrap:wrap}
@@ -104,7 +105,7 @@
   .field-head h2 {font-size:16px}
   .field-actions {width:100%;justify-content:space-between}
   .field-sync {margin-left:auto}
-  .field-list {max-height:none;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .field-list {max-height:435px;grid-template-columns:repeat(2,minmax(0,1fr))}
   .field-list[data-count="0"],.field-list[data-count="1"] {grid-template-columns:1fr}
   .field-list[data-count="2"] {grid-template-columns:repeat(2,minmax(0,1fr))}
   .station-row {padding:12px 9px;justify-content:flex-start;border-bottom:1px solid var(--line)}
@@ -132,16 +133,76 @@
   .field-plan .fm-zoom button {width:28px;height:30px}
 }
 
-.page-title:has(+.field-board) {margin-bottom:16px}
-@media (max-width:600px){
-  .page-title:has(+.field-board) {flex-wrap:nowrap;margin-bottom:12px}
-  .page-title:has(+.field-board) p {display:none}
-  .page-title:has(+.field-board) h1 {margin:0}
-  .page-title:has(+.field-board) button {font-size:13px;padding:7px 10px}
-}
-
 @container (max-width:340px) {
   .field-timeline:has(.end-replay)>span {display:none}
   .station-row {padding:10px 6px}
   .station-heading {font-size:12px}
+}
+.field-setup,.field-context,.site-rain,.site-rain strong,.rain-link,.plot-picker,.plot-filters,.plot-filters label {
+ display:flex;align-items:center;gap:12px
+}
+.field-setup {margin:0 0 16px;justify-content:space-between}
+.field-context {padding:11px 20px;justify-content:space-between;background:#f7f9fc;border-bottom:1px solid var(--line)}
+.site-rain {flex-wrap:wrap;min-width:0;font-size:13px;color:var(--quiet)}
+.site-rain select {max-width:155px;font-size:12px;padding:5px}
+.site-rain strong {color:#53497a;font-size:14px;gap:7px}
+.site-rain .station-number {display:flex;align-items:baseline;gap:5px;font-size:22px;color:#29384b}
+.site-rain .station-number small {font-size:13px}
+.site-rain .station-warning,.site-rain .station-prior {margin:0}
+.site-rain .field-trace {width:80px;height:31px}
+.rain-time {color:var(--quiet);font-size:12px}
+.rain-link {gap:2px;color:#136643}
+.compare-toggle {flex-shrink:0;padding:7px 10px;font-size:13px;color:#185439}
+.compare-toggle[aria-pressed=true] {background:#185439;color:white}
+.plot-picker {padding:12px 17px 10px;gap:6px;border-bottom:1px solid var(--line)}
+.plot-picker select {flex:1;min-width:0;padding:7px 10px;font-size:14px;font-weight:600}
+.plot-picker button,.plot-scroll button {padding:7px}
+.plot-filters {padding:14px 18px;font-size:13px;flex-wrap:wrap;color:var(--quiet)}
+.plot-filters label {gap:6px}
+.plot-filters input {padding:7px 10px;accent-color:#185439;max-width:160px}
+.plot-filters span {margin-left:auto}
+.plot-scroll {overflow:auto;max-height:clamp(330px,56vh,680px)}
+.plot-scroll table {width:100%;min-width:0;table-layout:fixed;border-spacing:0}
+.plot-scroll thead {position:sticky;top:0;background:#eff5ef;z-index:1}
+.plot-scroll th,.plot-scroll td {white-space:normal;overflow-wrap:anywhere;padding:9px 18px;text-align:left;font-size:14px;border-bottom:1px solid #edf1ef}
+.plot-scroll th:first-child {width:21%}
+.plot-scroll th:last-child {width:120px}
+.plot-scroll button {border:0;color:#136643;font-size:13px;background:none}
+.plot-scroll tr:hover {background:#f7faf8}
+.plot-measure {display:block;color:#16472f}
+.plot-measure:hover {text-decoration:underline}
+.plot-none,.plot-measure small {display:block;font-size:12px;color:#73847c}
+@container(max-width:880px){
+ .field-context {padding:10px 14px}
+ .site-rain {gap:7px 12px}
+ .site-rain .field-trace {width:65px}
+}
+@container(max-width:740px) {
+ .field-aside{border-left:0;border-top:1px solid var(--line)}
+ .plot-picker {border-bottom:0;padding:8px 14px}
+ .field-list[data-count="0"],.field-list[data-count="1"] {grid-template-columns:1fr}
+ .plot-filters {gap:9px}
+}
+@container(max-width:620px) {
+ .field-context {gap:5px;padding:9px 12px;align-items:flex-start}
+ .site-rain {gap:5px 6px}
+ .site-rain .station-number {font-size:19px}
+ .site-rain .station-warning {margin:0;display:flex;font-size:11px}
+ .site-rain .field-trace {display:none}
+ .site-rain strong {font-size:13px;gap:4px}
+ .site-rain .station-prior,.rain-time,.rain-link {font-size:11px}
+ .rain-link svg {display:none}
+ .site-rain .station-warning svg {margin:0}
+ .site-rain .station-warning {gap:1px}
+ .compare-toggle {padding:6px 8px;font-size:12px;gap:4px}
+ .plot-scroll th,.plot-scroll td {padding:8px;font-size:12px}
+ .plot-scroll th:last-child {width:50px}
+ .plot-scroll button span {display:none}
+ .plot-filters {padding:10px;font-size:12px}
+ .plot-filters input {max-width:115px}
+ .plot-filters label:first-child svg {display:none}
+ .station-heading span {flex-basis:auto;margin-left:auto}
+ .station-meta span {flex-basis:auto}
+ .station-meta time {font-size:10px}
+ .station-number {font-size:24px}
 }

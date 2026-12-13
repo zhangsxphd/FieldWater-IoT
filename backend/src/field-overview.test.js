@@ -5,6 +5,7 @@ import { buildApp } from "./app.js";
 import { saveMap } from "./field-map.js";
 import {
   createExperiment,
+  createPlot,
   createInstallation,
   closeInstallation,
 } from "./research.js";
@@ -120,4 +121,45 @@ test("dashboard separates last valid reading, failed sample, staleness and gatew
   assert.equal(bad.samples.at(-1).value, 30);
   send(54, 54, 7);
   assert.equal((await get(55)).stations[0].metrics[0].state, "fresh");
+});
+
+test("display rain once per active gauge across the experiment, preserving its physical installation", async (t) => {
+  const { db, draw, get } = fixture(t);
+  const field = draw("a");
+  draw("b", false);
+  db.exec(
+    "INSERT INTO sensors(id,gateway_id,type,name) VALUES('r','g','rainfall','Reference'),('r2','g','rainfall','Second'),('f','g','electromagnetic_flow','Inlet')",
+  );
+  createPlot(db, { id: "side", name: "Weather station", experiment_id: "a" });
+  for (const sensor_id of ["r", "f"])
+    createInstallation(db, {
+      plot_id: "side",
+      sensor_id,
+      start_at: iso(0),
+      end_at: iso(10),
+    });
+  createInstallation(db, {
+    plot_id: field.plot_id,
+    sensor_id: "r2",
+    start_at: iso(5),
+  });
+  const first = (await get(4, "a")).stations;
+  assert.deepEqual(
+    first.map((s) => [s.sensor_id, s.display_scope]),
+    [
+      ["s", "plot"],
+      ["r", "experiment"],
+    ],
+  );
+  assert.equal(first[1].plot_id, "side");
+  assert.equal(first[1].point, null);
+  assert.deepEqual(
+    (await get(5, "a")).stations.map((s) => s.sensor_id),
+    ["s", "r", "r2"],
+  );
+  assert.deepEqual((await get(5, "b")).stations, []);
+  assert.deepEqual(
+    (await get(10, "a")).stations.map((s) => s.sensor_id),
+    ["s", "r2"],
+  );
 });

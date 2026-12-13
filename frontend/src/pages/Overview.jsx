@@ -6,7 +6,6 @@ import { Waves, Droplets, CloudRain } from "lucide-react";
 import {
   useData,
   State,
-  Title,
   Panel,
   Empty,
   Status,
@@ -22,27 +21,23 @@ export default function Overview() {
   const summary = useData("/dashboard/summary"),
     sensors = useData("/devices"),
     gateways = useData("/gateways");
+  function refresh() {
+    field.reload();
+    summary.reload();
+    sensors.reload();
+    gateways.reload();
+  }
   return (
     <>
-      <Title
-        title="数据总览"
-        description={field.data?.map ? "点选田块或仪器查看读数，点击采集时间追溯原始报文。" : "查看网关通信、仪器最近有效读数和待处理异常。"}
-      >
-        <Refresh
-          onClick={() => {
-            field.reload();
-            summary.reload();
-            sensors.reload();
-            gateways.reload();
-          }}
-        />
-      </Title>
       {field.data?.map ? (
-        <FieldBoard key={field.data.experiment_id} snapshot={field} demo={demo} />
+        <FieldBoard key={field.data.experiment_id} snapshot={field} demo={demo} refresh={refresh} />
       ) : field.error ? (
         <p className="field-error" role="alert">田块图暂不可用。<button onClick={field.reload}>重试</button></p>
       ) : field.data && (
-        <p className="field-setup"><Link to="/research">绘制田块图 →</Link> 在试验管理中保存田块和仪器点位，即可在这里查看田间读数。</p>
+        <div className="field-setup">
+          <Link to="/research">绘制田块图 →</Link>
+          <Refresh onClick={refresh} />
+        </div>
       )}
       <State state={summary}>
         {(d) => (

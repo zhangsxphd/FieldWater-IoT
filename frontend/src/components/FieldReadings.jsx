@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Waves, Gauge, CloudRain, Radio, TriangleAlert, ArrowUpRight } from "lucide-react";
 import { fmt, labels, query, types } from "../shared.jsx";
@@ -90,18 +90,86 @@ function Trace({ metric, sample, demo }) {
   );
 }
 
-export function StationRow({ reading: r, selected, onSelect, demo, frame, experiment }) {
-  const { metric, sample, total, totalSample, Icon, warning, plot_label, name } = r;
-  const scope =
-    metric &&
+export function stationLink(r, experiment) {
+  if (!r.sample) return "/devices/" + encodeURIComponent(r.sensor_id);
+  return (
+    "/monitor?" +
     query({
       sensor_id: r.sensor_id,
-      measurement_code: metric.measurement_code,
-      unit: metric.unit,
+      measurement_code: r.metric.measurement_code,
+      unit: r.metric.unit,
       experiment_id: experiment,
-      plot_id: r.plot_id,
+      plot_id: r.type === "rainfall" ? null : r.plot_id,
       time_basis: "measured_at",
-    });
+    })
+  );
+}
+
+export function SharedRain({ gauges, demo, experiment }) {
+  const [choice, setChoice] = useState("");
+  const r = gauges.find((g) => g.sensor_id === choice) || gauges[0];
+  if (!r)
+    return (
+      <div className="site-rain">
+        <CloudRain size={18} />
+        全场雨量<span>未关联雨量计</span>
+        <Link to="/research">登记安装 →</Link>
+      </div>
+    );
+  const { metric, sample, warning } = r;
+  return (
+    <article className="site-rain rainfall" data-station={r.sensor_id}>
+      <strong title={r.name + " · 安装位置 " + r.plot_label}>
+        <CloudRain size={19} />
+        全场雨量
+      </strong>
+      {gauges.length > 1 && (
+        <select
+          aria-label="全场参考雨量计"
+          value={r.sensor_id}
+          onChange={(e) => setChoice(e.target.value)}
+        >
+          {gauges.map((g) => (
+            <option value={g.sensor_id} key={g.sensor_id}>
+              {g.name} · {g.sensor_id}
+            </option>
+          ))}
+        </select>
+      )}
+      <span className="station-number">
+        {warning && sample && <span className="station-prior">上次有效</span>}
+        {sample?.value ?? "—"} <small>{metric?.unit}</small>
+      </span>
+      {metric && <Trace metric={metric} sample={sample} demo={demo} />}
+      {warning && (
+        <span className="station-warning">
+          <TriangleAlert size={13} />
+          {warning}
+        </span>
+      )}
+      {sample && (
+        <Link
+          className="rain-time"
+          title={r.name + " · 查看原始报文"}
+          to={"/diagnostics?raw_id=" + sample.raw_id}
+        >
+          <time dateTime={sample.measured_at}>{fmt(sample.measured_at)}</time>
+        </Link>
+      )}
+      <Link
+        className="rain-link"
+        to={stationLink(r, experiment)}
+        aria-label={sample ? "查看指标趋势 →" : "查看仪器"}
+      >
+        {sample ? "趋势" : "仪器"}
+        <ArrowUpRight size={14} />
+      </Link>
+    </article>
+  );
+}
+
+export function StationRow({ reading: r, selected, onSelect, demo, frame, experiment }) {
+  const { metric, sample, total, totalSample, Icon, warning, plot_label, name } = r;
   return (
     <article className={"station-row " + r.type} data-active={selected} data-station={r.sensor_id}>
       <button
@@ -157,10 +225,7 @@ export function StationRow({ reading: r, selected, onSelect, demo, frame, experi
             name
           )}
         </span>
-        <Link
-          to={sample ? "/monitor?" + scope : "/devices/" + encodeURIComponent(r.sensor_id)}
-          aria-label={sample ? "查看指标趋势 →" : "查看仪器"}
-        >
+        <Link to={stationLink(r, experiment)} aria-label={sample ? "查看指标趋势 →" : "查看仪器"}>
           {sample ? "趋势" : "仪器"}
           <ArrowUpRight size={14} />
         </Link>

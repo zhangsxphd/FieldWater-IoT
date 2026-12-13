@@ -24,13 +24,15 @@ export function fieldOverview(db, requested, time) {
   );
   const active = db
     .prepare(
-      `SELECT i.id,i.sensor_id,i.plot_id,i.start_at
+      `SELECT i.id,i.sensor_id,i.plot_id,i.start_at,p.name AS plot_name,s.type
     FROM sensor_installations i JOIN plots p ON i.plot_id=p.id
+    JOIN sensors s ON s.id=i.sensor_id
     WHERE p.experiment_id=? AND i.start_at<=? AND (i.end_at IS NULL OR i.end_at>?)
     ORDER BY i.id`,
     )
     .all(experiment.id, at, at)
-    .filter((i) => fields.has(i.plot_id));
+    // A shared gauge can stand at the field edge, outside the drawn plots.
+    .filter((i) => i.type === "rainfall" || fields.has(i.plot_id));
   const devices = new Map(
     active.length ? sensors(db, time).map((d) => [d.id, d]) : [],
   );
@@ -42,7 +44,7 @@ export function fieldOverview(db, requested, time) {
   const stations = active.map((installation) => {
     const d = devices.get(installation.sensor_id);
     const plot = fields.get(installation.plot_id);
-    const pin = plot.pins.find((p) => p.installation_id === installation.id);
+    const pin = plot?.pins.find((p) => p.installation_id === installation.id);
     const metrics = d.metrics.map((metric) => {
       const { measurement_code, unit, freshness_seconds } = metric;
       const samples = recent
@@ -75,8 +77,9 @@ export function fieldOverview(db, requested, time) {
       type: d.type,
       gateway_status: d.gateway_status,
       sensor_status: d.data_status,
-      plot_id: plot.plot_id,
-      plot_label: plot.label,
+      display_scope: d.type === "rainfall" ? "experiment" : "plot",
+      plot_id: installation.plot_id,
+      plot_label: plot?.label ?? installation.plot_name,
       point: pin?.point ?? null,
       metrics,
     };

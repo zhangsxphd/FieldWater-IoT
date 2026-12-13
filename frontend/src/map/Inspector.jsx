@@ -46,6 +46,7 @@ function Observations({ plot, experiment, devices, installations }) {
                   )}
                   <small>
                     {r.sensor_name} · {fmt(r.measured_at)}
+                    {devices.find((d) => d.id === r.sensor_id)?.type === "rainfall" && " · 全场共用"}
                   </small>
                 </Link>
               ))}
@@ -115,7 +116,7 @@ function PinPicker({ devices, installs, item, request }) {
           <optgroup label="新增实际安装">
             {devices.map((d) => (
               <option key={d.id} value={"new:" + d.id}>
-                {d.name} · {d.id}
+                {d.name} · {d.id}{d.type === "rainfall" && " · 全场共用"}
               </option>
             ))}
           </optgroup>
