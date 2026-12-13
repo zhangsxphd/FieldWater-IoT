@@ -8,6 +8,7 @@ import {
 } from "./research.js";
 import { recordAudit } from "./audit.js";
 import {
+  bounds,
   plots,
   validShape,
   ring,
@@ -114,26 +115,90 @@ export function saveMap(db, experiment, input) {
         });
         return item;
       });
-      const after = { version: before.version + 1, mode, items: content };
-      if (Buffer.byteLength(JSON.stringify(after)) > 65536)
-        fail("田块图超过 64 KiB，请精简图元后再保存", 413);
-      db.prepare(
-        `INSERT INTO field_maps(experiment_id,version,content) VALUES (?,?,?)
-      ON CONFLICT(experiment_id) DO UPDATE SET version=excluded.version, content=excluded.content`,
-      ).run(
+      // Geometry edits must never move an established world reference. A unit
+      // conversion invalidates the metric overlay, but not the actual site.
+      const next = { mode, items: content };
+      if (before.site) {
+        next.site = { ...before.site };
+        if (mode !== "metric" || !polygons.length) {
+          delete next.site.anchor;
+          delete next.site.heading;
+        }
+      }
+      return persist(db, experiment, before, next, "/api/experiments/:id/map");
+    })
+    .immediate();
+}
+
+function persist(db, experiment, before, content, source) {
+  const after = { ...content, version: before.version + 1 };
+  if (Buffer.byteLength(JSON.stringify(after)) > 65536)
+    fail("田块图超过 64 KiB，请精简图元后再保存", 413);
+  db.prepare(
+    `INSERT INTO field_maps(experiment_id,version,content) VALUES (?,?,?)
+    ON CONFLICT(experiment_id) DO UPDATE SET version=excluded.version, content=excluded.content`,
+  ).run(experiment, after.version, JSON.stringify(content));
+  recordAudit(db, {
+    action: "save",
+    entityType: "field_map",
+    entityId: experiment,
+    before,
+    after,
+    source,
+  });
+  return after;
+}
+
+export function saveSite(db, experiment, input) {
+  const { version, site } = objectBody(input);
+  return db
+    .transaction(() => {
+      const before = readMap(db, experiment);
+      if (version !== before.version)
+        fail("田块图或位置已更新，请关闭并刷新后再标记", 409);
+      const content = {
+        mode: before.mode,
+        items: before.items,
+        layout_version: before.layout_version ?? before.version,
+      };
+      if (site !== null) {
+        const { lng, lat, heading } = objectBody(site);
+        const name = text(site.name, "场地名称", true);
+        if (name.length > 48) fail("场地名称请控制在 48 字以内");
+        if (
+          site.crs !== "GCJ-02" ||
+          !Number.isFinite(lng) ||
+          !Number.isFinite(lat) ||
+          Math.abs(lng) > 180 ||
+          Math.abs(lat) > 85 ||
+          (lng === 0 && lat === 0)
+        )
+          fail("请使用有效的高德 GCJ-02 经度和纬度");
+        content.site = { name, lng, lat, crs: site.crs };
+        if (heading != null) {
+          const vertices = before.items
+            .filter((i) => plots.includes(i.kind))
+            .flatMap((i) => i.points);
+          if (!vertices.length || before.mode !== "metric")
+            fail("按米绘制田块后才能叠加底图");
+          if (!Number.isFinite(heading) || heading < 0 || heading >= 360)
+            fail("朝向角度必须在 0° 到 360° 之间，不含 360°");
+          const { x, y, w, h } = bounds(vertices);
+          const previous = before.site;
+          content.site.anchor =
+            previous?.anchor && previous.lng === lng && previous.lat === lat
+              ? previous.anchor
+              : [x + w / 2, y + h / 2];
+          content.site.heading = heading;
+        }
+      }
+      return persist(
+        db,
         experiment,
-        after.version,
-        JSON.stringify({ mode, items: content }),
-      );
-      recordAudit(db, {
-        action: "save",
-        entityType: "field_map",
-        entityId: experiment,
         before,
-        after,
-        source: "/api/experiments/:id/map",
-      });
-      return after;
+        content,
+        "/api/experiments/:id/map/site",
+      );
     })
     .immediate();
 }

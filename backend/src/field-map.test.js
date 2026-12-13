@@ -235,3 +235,49 @@ test("reuse an existing plot, place all facility types and prevent duplicate lin
   assert.equal((await save([row, ...items], 0, "plan")).statusCode, 200);
   assert.equal(db.prepare("SELECT COUNT(*) AS n FROM plots").get().n, 1);
 });
+
+test("field location is versioned, experiment scoped and independent from plot edits", async (t) => {
+  const { app, db, save, get } = setup(t);
+  await save([a, b]);
+  const ref = { name: "Isolated test", lng: 110, lat: 31, crs: "GCJ-02" };
+  const set = (version, site) =>
+    app.inject({
+      url: "/api/experiments/exp/map/site",
+      method: "PUT",
+      payload: { version, site },
+    });
+  for (const invalid of [
+    { lat: 130 },
+    { lng: 199 },
+    { crs: "WGS84" },
+    { heading: 360 },
+    { heading: "0" },
+    { name: " " },
+  ])
+    assert.equal((await set(1, { ...ref, ...invalid })).statusCode, 400);
+  assert.deepEqual((await set(1, ref)).json().site, ref);
+  assert.equal((await set(1, null)).statusCode, 409);
+  assert.equal((await save([a], 1)).statusCode, 409);
+  const aligned = (await set(2, { ...ref, heading: 90 })).json().site;
+  assert.deepEqual(aligned.anchor, [5, 4]);
+  assert.equal(
+    (await app.inject("/api/experiments/other/map")).json().site,
+    undefined,
+  );
+  assert.deepEqual(
+    (await app.inject("/api/dashboard/field")).json().map.site,
+    aligned,
+  );
+  const earlier = await get();
+  assert.deepEqual((await save([earlier.items[0]], 3)).json().site, aligned);
+  assert.deepEqual(
+    (await save([earlier.items[0]], 4, "plan")).json().site,
+    ref,
+  );
+  assert.equal((await set(5, { ...ref, heading: 0 })).statusCode, 400);
+  assert.equal((await set(5, null)).json().site, undefined);
+  assert.equal(
+    listAudit(db, { entity_type: "field_map" }).rows[0].before.site.name,
+    ref.name,
+  );
+});

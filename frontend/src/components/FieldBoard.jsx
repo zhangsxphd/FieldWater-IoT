@@ -129,7 +129,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
   }
   const moving = motion && !error && (!frame || replay.playing);
   const demoChannel =
-    moving && frame && map.version === 1 && rows.some((r) => r.sensor_id === "demo-flow" && r.flowing);
+    moving && frame && (map.layout_version ?? map.version) === 1 && rows.some((r) => r.sensor_id === "demo-flow" && r.flowing);
   return (
     <section className="field-board" aria-label="田间实况">
       <div className="field-head">

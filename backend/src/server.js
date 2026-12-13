@@ -1,3 +1,4 @@
+import { readAmapConfig } from "./amap.js";
 import { readFileSync } from "node:fs";
 import { openDatabase } from "./db.js";
 import { startSubscriber } from "./mqtt/subscriber.js";
@@ -10,7 +11,7 @@ const login = publicOrigin ? JSON.parse(readFileSync(process.env.FIELDWATER_LOGI
 const db = openDatabase(
   process.env.FIELDWATER_DB || "./data/fieldwater.sqlite",
 );
-const app = buildApp(db, { developmentUi: !publicOrigin, publicOrigin, login });
+const app = buildApp(db, { developmentUi: !publicOrigin, publicOrigin, login, amap: readAmapConfig() });
 let subscriber;
 if (process.env.FIELDWATER_MQTT_PASSWORD_FILE) {
   subscriber = startSubscriber(db, {

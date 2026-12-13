@@ -68,7 +68,7 @@ function receive(db, profiles, instrument, values, at, quality = "valid") {
 }
 
 // This is the only entry point: no database argument, file path, environment override or hardware adapter.
-export function createDemoApp() {
+export function createDemoApp(amap = null) {
   const db = openDatabase(":memory:");
   try {
     const start = Math.floor(Date.now() / minute) * minute;
@@ -89,7 +89,7 @@ export function createDemoApp() {
     // Scenario time follows the last sample, so leaving a tab overnight does not invent outages.
     const lastRain = db.prepare("SELECT id,received_at,value_quality FROM telemetry_raw WHERE sensor_id=? ORDER BY id DESC LIMIT 1");
     const now = () => Date.parse(lastRain.get(rain.id).received_at);
-    const app = buildApp(db, { mode: "demo", now, developmentUi: false, logger: false });
+    const app = buildApp(db, { mode: "demo", now, amap, developmentUi: false, logger: false });
     app.addHook("onClose", async () => db.close());
     function scenario() {
       const sample = lastRain.get(rain.id);

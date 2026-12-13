@@ -1,3 +1,4 @@
+import { registerAmap } from "./amap.js";
 import Fastify from "fastify";
 import { fieldOverview } from "./field-overview.js";
 import { installAccess } from "./access.js";
@@ -33,7 +34,7 @@ function groupCount(rows, key, values) {
   };
 }
 
-export function buildApp(db, { developmentUi = true, publicOrigin, login, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, login, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
@@ -70,6 +71,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, logger
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }
+  registerAmap(app, amap);
   app.get("/api/mqtt/status", async () => ({
     ...(app.mqtt || { status: "disabled" }),
     last_received_at: db.prepare("SELECT MAX(received_at) AS at FROM telemetry_raw WHERE mqtt_topic IS NOT NULL").get().at,
@@ -182,7 +184,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, logger
   const readOverview = db.transaction((experiment) => fieldOverview(db, experiment, now()));
   app.get("/api/dashboard/field", async (req, reply) => {
     reply.header("Cache-Control", "no-store");
-    return readOverview(req.query.experiment_id);
+    return { ...readOverview(req.query.experiment_id), amap_enabled: Boolean(amap) };
   });
   app.get("/api/dashboard/summary", async () => {
     const gs = gateways(db, now()),
