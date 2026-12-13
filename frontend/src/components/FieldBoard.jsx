@@ -1,7 +1,12 @@
+import AmapLayer from "./AmapLayer.jsx";
+import SiteDialog, { markerUrl } from "./SiteDialog.jsx";
+import "./site.css";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Map as MapIcon,
+  MapPin,
+  Layers,
   PencilLine,
   Pause,
   Play,
@@ -93,6 +98,17 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
   const [target, focus] = useState({});
   const [fit, reset] = useState(0);
   const [compare, showComparison] = useState(false);
+  const [editingSite, openSite] = useState(false);
+  const [basemap, setBase] = useState(null);
+  const [mapError, failMap] = useState(false);
+  const site = map.site;
+  const showBase = data.amap_enabled && site && !mapError && (basemap ?? !!site.anchor);
+  function changeSite(next) {
+    openSite(false);
+    setBase(!!next.site?.anchor);
+    failMap(false);
+    snapshot.reload();
+  }
   const [motion, animate] = useState(true);
   const items = map.items.map((t) => (t.pins ? { ...t, pins: [] } : t));
   const selected = items.find((t) => t.key === target.key);
@@ -120,16 +136,21 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
   const visible = plot ? hits : rows;
   function pick(p) {
     focus({ key: p?.key });
+    if (p && showBase && !site.anchor) setBase(false);
     showComparison(false);
     reset((v) => v + 1);
   }
   function locate(r) {
+    if (showBase && !site.anchor) setBase(false);
     if (target.pin === r.installation_id) return focus({});
     focus({ key: items.find((t) => t.plot_id === r.plot_id)?.key, pin: r.installation_id });
   }
   const moving = motion && !error && (!frame || replay.playing);
   const demoChannel =
-    moving && frame && (map.layout_version ?? map.version) === 1 && rows.some((r) => r.sensor_id === "demo-flow" && r.flowing);
+    moving &&
+    frame &&
+    (map.layout_version ?? map.version) === 1 &&
+    rows.some((r) => r.sensor_id === "demo-flow" && r.flowing);
   return (
     <section className="field-board" aria-label="田间实况">
       <div className="field-head">
@@ -155,6 +176,15 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                 : "每 5 秒刷新 · " + new Date(at).toLocaleTimeString("zh-CN", { hour12: false })}
         </span>
         <div className="field-actions">
+          <button
+            onClick={() => openSite(true)}
+            className="site-button"
+            title={site?.name}
+            aria-label={site ? "修改场地位置" : "标位置"}
+          >
+            <MapPin size={15} />
+            <span>{site?.name || "标位置"}</span>
+          </button>
           <button onClick={refresh}>
             <RefreshCw size={14} />
             刷新
@@ -169,6 +199,16 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
           </Link>
         </div>
       </div>
+      {editingSite && (
+        <SiteDialog
+          map={map}
+          experiment={id}
+          demo={demo}
+          enabled={!!data.amap_enabled}
+          onClose={() => openSite(false)}
+          onSave={changeSite}
+        />
+      )}
       {error && (
         <div className="field-error" role="alert">
           暂时无法刷新，保留上次结果 · {fmt(at)}
@@ -204,25 +244,72 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
         <div className="field-body">
           <div className="field-view">
             <div className="fm field-plan" data-stream={!!demoChannel}>
-              <Canvas
-                items={items}
-                mode={map.mode}
-                selected={selected}
-                select={(t) => focus({ key: t?.key })}
-                editing={false}
-                tool="select"
-                vertices={[]}
-                fitId={map.version + "-" + fit}
-                overlay={(view) => (
-                  <StationPins
-                    view={view}
-                    rows={rows}
-                    active={target.pin}
-                    select={locate}
-                    moving={moving}
-                  />
-                )}
-              />
+              {site && (
+                <div className="site-tools">
+                  {data.amap_enabled && (
+                    <button
+                      aria-pressed={!!showBase}
+                      onClick={() => {
+                        failMap(false);
+                        setBase(!showBase);
+                      }}
+                    >
+                      <Layers size={13} />
+                      {showBase ? "田块示意" : site.anchor ? "高德底图" : "查看周边"}
+                    </button>
+                  )}
+                  <a
+                    href={markerUrl(site)}
+                    target="_blank"
+                    rel="noreferrer"
+                    title={site.name + " · " + site.lng + "," + site.lat}
+                  >
+                    高德地图 ↗
+                  </a>
+                </div>
+              )}
+              {mapError && (
+                <div className="site-failed" role="status">
+                  高德底图暂不可用，已切回田块图
+                </div>
+              )}
+              {showBase ? (
+                <AmapLayer
+                  key={[site.lng, site.lat, site.heading].join(",")}
+                  site={site}
+                  fitId={fit}
+                  onFail={() => failMap(true)}
+                  plan={{
+                    items,
+                    selected,
+                    choose: (t) => focus({ key: t.key }),
+                    rows,
+                    active: target.pin,
+                    locate,
+                    moving,
+                  }}
+                />
+              ) : (
+                <Canvas
+                  items={items}
+                  mode={map.mode}
+                  selected={selected}
+                  select={(t) => focus({ key: t?.key })}
+                  editing={false}
+                  tool="select"
+                  vertices={[]}
+                  fitId={map.version + "-" + fit}
+                  overlay={(view) => (
+                    <StationPins
+                      view={view}
+                      rows={rows}
+                      active={target.pin}
+                      select={locate}
+                      moving={moving}
+                    />
+                  )}
+                />
+              )}
               {selected && (
                 <button className="field-selection" onClick={() => focus({})} aria-label="清除选择">
                   {selected.label}
