@@ -55,6 +55,7 @@ export function Feature({ item, selected, invalid, scale, onStart, onSelect, pin
       tabIndex="0"
       aria-label={label}
       data-feature={key}
+      data-kind={kind}
       onPointerDown={(e) => onStart(e, item, "move")}
       onKeyDown={(e) => {
         if (e.key === "Enter" || e.key === " ") {

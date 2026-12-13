@@ -37,11 +37,58 @@ async function run() {
     const nav = name => page.locator("nav").getByRole("link", { name, exact: true });
     await open("/");
     await page.getByRole("heading", { name: "稻田灌溉观测" }).waitFor();
-    assert.equal(await page.locator(".metric-value").count(), 3);
-    assert.equal(await page.locator(".demo-preview-chart circle").count(), 13);
-    assert.match(await page.locator(".metric").last().innerText(), /1\.8 mm/);
-    assert.match(await page.locator(".metric").last().innerText(), /最近数据异常/);
+    const row = id => page.locator('[data-station="demo-' + id + '"]');
+    const pin = id => page.locator(".station-pin." + id);
+    const channel = page.locator('[data-feature="channel"] polyline:last-child');
+    const animation = async () => channel.evaluate(e => getComputedStyle(e).animationName);
+    assert.equal(await page.locator(".station-number").count(), 3);
+    assert.equal(await page.locator(".station-pin").count(), 3);
+    for (const id of ["level", "flow", "rain"]) assert.equal(await row(id).locator("circle").count(), 13);
+    assert.match(await row("rain").innerText(), /1\.8 mm/);
+    assert.match(await row("rain").innerText(), /最近数据异常/);
+    assert.match(await pin("rainfall").innerText(), /上次有效/);
+    assert.equal(await pin("rainfall").getAttribute("data-pulse"), "false");
+    assert.equal(await animation(), "none");
     await screenshot("demo-overview-desktop");
+    await pin("rainfall").click();
+    assert.equal(await row("rain").getAttribute("data-active"), "true");
+    assert.match(await button("清除选择").innerText(), /A03 · 2 台仪器/);
+    await page.locator('[data-feature="B03"]').click();
+    assert.match(await button("清除选择").innerText(), /B03 · 暂无在用仪器/);
+    assert.equal(await page.locator('.station-row[data-active="true"]').count(), 0);
+    await row("flow").locator(".station-focus").click();
+    assert.match(await button("清除选择").innerText(), /B01 · 1 台仪器/);
+    await button("清除选择").click();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await button("回放灌溉").click();
+    await page.locator('.field-plan[data-stream="true"]').waitFor({ timeout: 6000 });
+    assert.equal(await animation(), "field-current");
+    await button("暂停回放").click();
+    assert.equal(await animation(), "none");
+    const slider = page.getByRole("slider", { name: "演示观测时刻" });
+    await slider.fill("7");
+    assert.match(await row("level").innerText(), /3\.8 cm/);
+    assert.match(await row("flow").innerText(), /4\.2 m³\/h/);
+    assert.match(await row("rain").innerText(), /0\.8 mm/);
+    assert.doesNotMatch(await row("rain").innerText(), /上次有效/);
+    await button("继续回放").click();
+    await screenshot("demo-field-replay");
+    await button("关闭动效").click();
+    assert.equal(await animation(), "none");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await button("开启动效").click();
+    assert.equal(await animation(), "none");
+    await button("返回最新").click();
+    assert.match(await row("flow").innerText(), /0 m³\/h/);
+    assert.match(await row("rain").innerText(), /上次有效/);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await row("level").locator("time").click();
+    await page.locator(".raw-bytes").waitFor();
+    assert.match(await page.locator("main").innerText(), /demo-level/);
+    await nav("数据总览").click();
+    await page.getByRole("link", { name: "编辑田块图" }).click();
+    await button("编辑田块").waitFor();
+    assert.equal(new URL(page.url()).pathname, "/research/map/demo-irrigation");
     for (const path of ["/monitor", "/history", "/analysis"]) {
       await open(path);
       await page.locator("tbody tr").first().waitFor();
@@ -51,13 +98,14 @@ async function run() {
     await open("/");
 
     for (const [index, metric] of ["田面水位", "瞬时流量", "雨量示值"].entries()) {
-      await page.locator(".metric").nth(index).getByRole("link", { name: "查看指标趋势 →" }).click();
+      await page.locator(".station-row").nth(index).getByRole("link", { name: "查看指标趋势 →" }).click();
       await page.locator(".chart circle").first().waitFor();
       assert.equal(new URL(page.url()).searchParams.get("measurement_code"), metric);
+      assert.equal(new URL(page.url()).searchParams.get("plot_id"), index === 1 ? "demo-inlet" : "demo-field");
       assert.equal(await page.locator(".chart circle").count(), 13);
       await nav("数据总览").click();
     }
-    await page.getByRole("link", { name: "查看水位趋势 →" }).click();
+    await row("level").getByRole("link", { name: "查看指标趋势 →" }).click();
     await page.locator(".context-tabs").getByRole("link", { name: "历史数据" }).click();
     await page.getByRole("heading", { name: "有效测量记录" }).waitFor();
     await page.locator("tbody tr").first().waitFor();
@@ -109,9 +157,28 @@ async function run() {
     await open("/");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false);
     await screenshot("demo-overview-mobile");
+    for (const id of ["level", "flow", "rain"]) {
+      const number = await row(id).locator(".station-number").boundingBox();
+      assert.ok(number && number.y + number.height < 780, "readings visible above mobile navigation");
+    }
+    await pin("water_level").click();
+    assert.equal(await row("level").getAttribute("data-active"), "true");
+    // A bad response must stop activity without discarding the last accepted values.
+    await page.route("**/api/dashboard/field*", route => route.fulfill({ body: "incomplete" }), { times: 1 });
+    await button("刷新").click();
+    await page.getByText(/暂时无法刷新/).waitFor();
+    assert.equal(await page.locator('.station-pin[data-pulse="true"]').count(), 0);
+    assert.match(await row("level").innerText(), /上次有效/);
+    await button("重试").click();
+    await page.getByText(/暂时无法刷新/).waitFor({ state: "detached" });
+    const response = await page.request.post(origin + "/api/demo/rain-sample", { data: { quality: "valid" } });
+    assert.ok(response.ok());
+    await row("rain").locator(".station-warning").waitFor({ state: "detached", timeout: 12000 });
+    assert.equal(await pin("rainfall").getAttribute("data-warning"), "false");
+    assert.equal(await row("level").getAttribute("data-active"), "true", "polling retains the selected station");
     assert.deepEqual([...origins], [origin], "all demo operations use only the isolated instance");
     assert.deepEqual(errors, []);
-    console.log("PASS: demo labels, three instrument trends, history → raw, trial attribution, two tagged downloads, alarm confirmation → recovery → replay, desktop/mobile, same-origin traffic and healthy console");
+    console.log("PASS: live field map, replay, reduced motion, refresh failure and recovery, demo labels, three instrument trends, history → raw, trial attribution, two tagged downloads, alarm confirmation → recovery → replay, desktop/mobile, same-origin traffic and healthy console");
   } finally {
     if (browser) await browser.close();
     await server.close();

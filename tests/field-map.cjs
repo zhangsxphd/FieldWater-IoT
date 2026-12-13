@@ -149,7 +149,9 @@ async function run() {
       await feature("A01").waitFor();
       await label("保存到").selectOption("qa-existing");
       await label("标记已安装仪器或新装仪器").selectOption("new:qa-level");
-      await page.locator('.fm-pin-form input[name="time"]').fill("2026-07-18T09:00");
+      const installedAt = new Date(Date.now() - 24 * 3600000);
+      const localTime = new Date(installedAt.getTime() - installedAt.getTimezoneOffset() * 60000);
+      await page.locator('.fm-pin-form input[name="time"]').fill(localTime.toISOString().slice(0, 16));
       await click("在图上放置");
       await drawAt(140, 170);
       await page.locator("[data-pin]").waitFor();
@@ -207,6 +209,16 @@ async function run() {
       await drag(feature("A01"), 195, 0, 0.3);
       await page.getByText(/重叠，可贴边/).waitFor();
       await click("取消编辑");
+      await page.goto(origin + "/");
+      const chooser = label("选择田块图");
+      await chooser.selectOption("qa-map");
+      await page.locator('[data-station="qa-level"]').waitFor();
+      assert.equal(await page.locator(".field-timeline").count(), 0);
+      assert.match(await page.locator(".station-number").innerText(), /—/);
+      assert.equal(await page.locator(".station-pin").getAttribute("data-pulse"), "false");
+      await chooser.selectOption("demo-irrigation");
+      await page.locator(".field-timeline").waitFor();
+      assert.equal(await page.locator('[data-station="qa-level"]').count(), 0);
       assert.equal(await page.locator("vite-error-overlay").count(), 0);
       assert.deepEqual(errors, []);
       console.log(

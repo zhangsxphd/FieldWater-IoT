@@ -1,0 +1,216 @@
+import React, { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { Map as MapIcon, PencilLine, Pause, Play, RotateCcw, Activity, X } from "lucide-react";
+import { isPlot } from "../map/model.js";
+import Canvas from "../map/Canvas.jsx";
+import { stationReading, StationPins, StationRow } from "./FieldReadings.jsx";
+import { fmt } from "../shared.jsx";
+import "../map/map.css";
+import "./field-board.css";
+
+const order = ["water_level", "electromagnetic_flow", "rainfall"];
+const clock = (t) =>
+  new Date(t).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+// Replay only exact, recorded demo frames. A missing sample stays blank.
+function useReplay(frames, disabled) {
+  const [cursor, set] = useState(null);
+  const [playing, play] = useState(false);
+  const index = frames.indexOf(cursor);
+  const next = frames[index + 1];
+  useEffect(() => {
+    if (!playing) return;
+    if (!next || disabled || index < 0) {
+      play(false);
+      return;
+    }
+    const timer = setTimeout(() => set(next), 1500);
+    return () => clearTimeout(timer);
+  }, [playing, index, next, disabled]);
+  return {
+    frame: frames[index],
+    playing,
+    index,
+    jump(time) {
+      play(false);
+      set(time);
+    },
+    toggle() {
+      if (!playing && (index < 0 || !next)) set(frames[0]);
+      play(!playing);
+    },
+  };
+}
+
+function Timeline({ frames, replay, disabled }) {
+  const { index, playing, toggle, jump, frame } = replay;
+  const label = playing ? "暂停回放" : frame && index < frames.length - 1 ? "继续回放" : "回放灌溉";
+  return (
+    <div className="field-timeline">
+      <button className="play-samples" onClick={toggle} disabled={disabled}>
+        {playing ? <Pause size={14} /> : <Play size={14} fill="currentColor" />}
+        {label}
+      </button>
+      <span>{clock(frames[0])}</span>
+      <input
+        type="range"
+        min={0}
+        max={frames.length - 1}
+        value={index < 0 ? frames.length - 1 : index}
+        aria-label="演示观测时刻"
+        aria-valuetext={frame ? fmt(frame) : "最新示例"}
+        disabled={disabled}
+        onChange={(e) => jump(frames[Number(e.target.value)])}
+      />
+      <span>{clock(frames.at(-1))}</span>
+      {frame ? (
+        <button className="end-replay" onClick={() => jump(null)}>
+          <RotateCcw size={14} />
+          返回最新
+        </button>
+      ) : (
+        <span className="sample-count">{frames.length} 次观测</span>
+      )}
+    </div>
+  );
+}
+
+export default function FieldBoard({ snapshot, demo }) {
+  const { data, error, select } = snapshot;
+  const { at, map, experiments, experiment_id: id, stations } = data;
+  const name = experiments.find((e) => e.id === id).name;
+  const [target, focus] = useState({});
+  const [fit, reset] = useState(0);
+  const [motion, animate] = useState(true);
+  const items = map.items.map((t) => (t.pins ? { ...t, pins: [] } : t));
+  const selected = items.find((t) => t.key === target.key);
+  const frames =
+    demo && id === "demo-irrigation"
+      ? (stations
+          .find((s) => s.sensor_id === "demo-level")
+          ?.metrics.find((m) => m.measurement_code === "田面水位")
+          ?.samples.filter((p) => p.source === "demo")
+          .map((p) => p.measured_at) ?? [])
+      : [];
+  const replay = useReplay(frames, !!error);
+  const { frame } = replay;
+  const rows = stations
+    .map((s) => stationReading(s, frame, !!error))
+    .sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
+  const hits = selected?.plot_id ? rows.filter((r) => r.plot_id === selected.plot_id) : [];
+  function locate(r) {
+    if (target.pin === r.installation_id) return focus({});
+    focus({ key: items.find((t) => t.plot_id === r.plot_id)?.key, pin: r.installation_id });
+  }
+  const moving = motion && !error && (!frame || replay.playing);
+  const demoChannel =
+    moving && frame && map.version === 1 && rows.some((r) => r.sensor_id === "demo-flow" && r.flowing);
+  return (
+    <section className="field-board" aria-label="田间实况">
+      <div className="field-head">
+        <MapIcon size={20} />
+        {experiments.length === 1 ? (
+          <h2>{demo ? name.replace(/（演示）$/, "") : name}</h2>
+        ) : (
+          <select aria-label="选择田块图" value={id} onChange={(e) => select(e.target.value)}>
+            {experiments.map((e) => (
+              <option key={e.id} value={e.id}>
+                {e.name}
+              </option>
+            ))}
+          </select>
+        )}
+        <span className="field-sync" data-replay={!!frame} title={fmt(frame || at)}>
+          {error
+            ? "刷新中断"
+            : frame
+              ? "演示回放 · " + clock(frame)
+              : demo
+                ? "演示数据 · " + clock(at)
+                : "每 5 秒刷新 · " + new Date(at).toLocaleTimeString("zh-CN", { hour12: false })}
+        </span>
+        <div className="field-actions">
+          <button onClick={() => animate(!motion)} aria-pressed={motion}>
+            <Activity size={15} />
+            {motion ? "关闭动效" : "开启动效"}
+          </button>
+          <Link to={"/research/map/" + encodeURIComponent(id)}>
+            <PencilLine size={14} />
+            编辑田块图
+          </Link>
+        </div>
+      </div>
+      {error && (
+        <div className="field-error" role="alert">
+          暂时无法刷新，保留上次结果 · {fmt(at)}
+          <button onClick={snapshot.reload}>重试</button>
+        </div>
+      )}
+      <div className="field-body">
+        <div className="field-view">
+          <div className="fm field-plan" data-stream={!!demoChannel}>
+            <Canvas
+              items={items}
+              mode={map.mode}
+              selected={selected}
+              select={(t) => focus({ key: t?.key })}
+              editing={false}
+              tool="select"
+              vertices={[]}
+              fitId={map.version + "-" + fit}
+              overlay={(view) => (
+                <StationPins
+                  view={view}
+                  rows={rows}
+                  active={target.pin}
+                  select={locate}
+                  moving={moving}
+                />
+              )}
+            />
+            {selected && (
+              <button className="field-selection" onClick={() => focus({})} aria-label="清除选择">
+                {selected.label}
+                {isPlot(selected)
+                  ? hits.length
+                    ? " · " + hits.length + " 台仪器"
+                    : " · 暂无在用仪器"
+                  : ""}
+                <X size={14} />
+              </button>
+            )}
+          </div>
+          {frames.length > 1 && <Timeline frames={frames} disabled={!!error} replay={replay} />}
+        </div>
+        <div className="field-list" data-count={Math.min(3, rows.length)}>
+          {rows.length ? (
+            rows.map((r) => (
+              <StationRow
+                key={r.installation_id}
+                reading={r}
+                demo={demo}
+                experiment={id}
+                frame={frame}
+                selected={target.pin ? r.installation_id === target.pin : hits.includes(r)}
+                onSelect={() => {
+                  locate(r);
+                  reset((v) => v + 1);
+                }}
+              />
+            ))
+          ) : (
+            <div className="empty">
+              田块尚未关联在用仪器<Link to="/research">登记安装记录 →</Link>
+            </div>
+          )}
+        </div>
+      </div>
+      {demo && id === "demo-irrigation" && (
+        <div className="field-notes">
+          <span>仅供演示 · 雨量为仪表示值，不能据此判断正在降雨。</span>
+          <Link to="/alarms?sensor_id=demo-rain">练习雨量告警处置 →</Link>
+        </div>
+      )}
+    </section>
+  );
+}

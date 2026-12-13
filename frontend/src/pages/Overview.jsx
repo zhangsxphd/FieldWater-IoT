@@ -1,5 +1,6 @@
 import React, { useContext } from "react";
-import { DemoOverview } from "../components/DemoWorkspace.jsx";
+import FieldBoard from "../components/FieldBoard.jsx";
+import { useFieldSnapshot } from "../components/useFieldSnapshot.js";
 import { Link } from "react-router-dom";
 import { Waves, Droplets, CloudRain } from "lucide-react";
 import {
@@ -17,6 +18,7 @@ import {
 export default function Overview() {
   const mode = useContext(RuntimeMode);
   const demo = mode === "demo";
+  const field = useFieldSnapshot();
   const summary = useData("/dashboard/summary"),
     sensors = useData("/devices"),
     gateways = useData("/gateways");
@@ -24,17 +26,24 @@ export default function Overview() {
     <>
       <Title
         title="数据总览"
-        description={demo ? "本地演示场景 · 网关通信、仪器读数与试验记录" : "查看网关通信、仪器最近有效读数和待处理异常。"}
+        description={field.data?.map ? "点选田块或仪器查看读数，点击采集时间追溯原始报文。" : "查看网关通信、仪器最近有效读数和待处理异常。"}
       >
         <Refresh
           onClick={() => {
+            field.reload();
             summary.reload();
             sensors.reload();
             gateways.reload();
           }}
         />
       </Title>
-      {demo && <DemoOverview />}
+      {field.data?.map ? (
+        <FieldBoard key={field.data.experiment_id} snapshot={field} demo={demo} />
+      ) : field.error ? (
+        <p className="field-error" role="alert">田块图暂不可用。<button onClick={field.reload}>重试</button></p>
+      ) : field.data && (
+        <p className="field-setup"><Link to="/research">绘制田块图 →</Link> 在试验管理中保存田块和仪器点位，即可在这里查看田间读数。</p>
+      )}
       <State state={summary}>
         {(d) => (
           <>
@@ -102,7 +111,7 @@ export default function Overview() {
           </>
         )}
       </State>
-      <State state={sensors}>
+      {!field.data?.map && <State state={sensors}>
         {(rows) => (
           <div className="measure-grid">
             {[
@@ -138,7 +147,7 @@ export default function Overview() {
             })}
           </div>
         )}
-      </State>
+      </State>}
       <Panel
         title="需要关注"
         extra={<Link to="/alarms?status=open">待处理告警 →</Link>}

@@ -58,7 +58,7 @@ const root = resolve(__dirname, "..");
     );
     assert.match(await page.locator("main").innerText(), /网关在线率\n—/);
     assert.match(await page.title(), /田水智联/);
-    assert.equal(await page.locator(".demo-badge, .demo-overview").count(), 0);
+    assert.equal(await page.locator(".demo-badge, .field-board, .field-timeline").count(), 0);
     assert.equal(await page.locator("vite-error-overlay").count(), 0);
     await shot("overview-empty-desktop");
     for (const route of [
@@ -235,6 +235,26 @@ const root = resolve(__dirname, "..");
     } finally {
       db.close();
     }
+    // Exercise the non-demo homepage against this test's own database.
+    const { saveMap } = await import("../backend/src/field-map.js");
+    const installed = database.prepare("SELECT id FROM sensor_installations WHERE sensor_id=? ORDER BY start_at").all("qa-sensor-a");
+    assert.equal(installed.length, 2);
+    saveMap(database, "qa-trial", {
+      mode: "metric", version: 0,
+      items: ["a", "b"].map((key, i) => ({
+        key, label: key.toUpperCase(), kind: "rect", plot_id: "qa-plot-" + key,
+        points: [[i * 8, 0], [i * 8 + 6, 10]],
+        pins: [{ installation_id: installed[i].id, point: [i * 8 + 1, 2] }],
+      })),
+    });
+    await page.goto(base + "/", { waitUntil: "networkidle" });
+    assert.match(await page.locator(".field-sync").innerText(), /每 5 秒刷新/);
+    assert.equal(await page.locator(".field-timeline, .demo-badge, .field-notes").count(), 0);
+    assert.equal(await page.locator(".station-pin").count(), 1);
+    assert.match(await page.locator(".station-pin").getAttribute("aria-label"), /^B .*2 test_unit/);
+    assert.equal(await page.locator(".field-trace circle").count(), 2);
+    assert.equal(await page.locator(".field-trace line").count(), 0);
+    await shot("field-dashboard-isolated");
     await page.goto(base + "/devices?tab=sensors", {
       waitUntil: "networkidle",
     });

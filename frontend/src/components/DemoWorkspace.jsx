@@ -1,33 +1,8 @@
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
-import { FlaskConical } from "lucide-react";
 import { State, fmt, post, query, useData } from "../shared.jsx";
-import Trend from "./Trend.jsx";
 
 export const demoLevelScope = query({ sensor_id: "demo-level", measurement_code: "田面水位", unit: "cm", time_basis: "measured_at" });
-
-export function DemoOverview() {
-  const data = useData("/telemetry/history?" + demoLevelScope);
-  return (
-    <section className="demo-overview" aria-label="演示试验回放">
-      <div className="demo-story">
-        <span className="demo-kicker"><FlaskConical size={16} />试验回放</span>
-        <h2>稻田灌溉观测</h2>
-        <p>跟随一次灌水，查看田面水位和进水流量的变化，再复核田边雨量计的一条异常样本。</p>
-        <p className="demo-storage">全部读数均为示例。操作只保存在本次演示内存中。</p>
-        <div className="demo-links">
-          <Link to="/research/map/demo-irrigation">打开田块图 →</Link>
-          <Link to={"/monitor?" + demoLevelScope}>查看水位趋势 →</Link>
-          <Link to="/alarms?sensor_id=demo-rain">练习雨量告警处置 →</Link>
-        </div>
-      </div>
-      <div className="demo-preview-chart">
-        <div className="demo-chart-heading"><strong>田面水位</strong><span>观测田 A · 每 10 分钟</span></div>
-        <State state={data}>{result => <Trend rows={result.rows} timeBasis="measured_at" gapSeconds={600} compact />}</State>
-      </div>
-    </section>
-  );
-}
 
 export function DemoRainExercise({ onSample }) {
   const state = useData("/demo/scenario");

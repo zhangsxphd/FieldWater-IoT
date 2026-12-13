@@ -71,6 +71,7 @@ export default function Canvas({
   vertices,
   setVertices,
   insert,
+  overlay,
 }) {
   const svg = useRef(null),
     drag = useRef(null);
@@ -273,6 +274,7 @@ export default function Canvas({
           )}
         </g>
       </svg>
+      {overlay?.({ tx, ty, scale, W, H })}
       {!items.length && !drawing && (
         <div className="fm-blank">
           {editing ? "选择矩形、多边形或批量阵列开始绘制" : "尚未绘制田块，点击「编辑田块」开始"}
