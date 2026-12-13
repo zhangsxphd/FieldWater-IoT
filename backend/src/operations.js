@@ -1,3 +1,4 @@
+import { readMap, saveMap } from "./field-map.js";
 import { createExperiment, listExperiments, createPlot, listPlots,
   createInstallation, listInstallations, closeInstallation } from "./research.js";
 import { listAlarms, acknowledgeAlarm, addAlarmNote } from "./alarms.js";
@@ -6,6 +7,8 @@ import { listAudit } from "./audit.js";
 export function registerOperationsRoutes(app, db, now = Date.now) {
   app.get("/api/experiments", async () => listExperiments(db));
   app.post("/api/experiments", async (req, reply) => reply.code(201).send(createExperiment(db, req.body)));
+  app.get("/api/experiments/:id/map", async req => readMap(db, req.params.id));
+  app.put("/api/experiments/:id/map", async req => saveMap(db, req.params.id, req.body));
   app.get("/api/plots", async (req) => listPlots(db, req.query));
   app.post("/api/plots", async (req, reply) => reply.code(201).send(createPlot(db, req.body)));
   app.get("/api/installations", async (req) => listInstallations(db, req.query));

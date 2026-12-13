@@ -101,6 +101,13 @@ const migrations = [
     ALTER TABLE telemetry_raw ADD COLUMN report_sequence INTEGER;
     CREATE INDEX idx_mqtt_received ON telemetry_raw(received_at DESC) WHERE mqtt_topic IS NOT NULL;
   `),
+  (db) => db.exec(`
+    CREATE TABLE field_maps (
+      experiment_id TEXT PRIMARY KEY REFERENCES experiments(id),
+      version INTEGER NOT NULL CHECK(version>0),
+      content TEXT NOT NULL CHECK(json_valid(content))
+    );
+  `),
 ];
 
 export function openDatabase(file) {
