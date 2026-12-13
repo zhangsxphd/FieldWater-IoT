@@ -1,5 +1,6 @@
 import React, { useState, useReducer, useEffect, useRef } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { fieldLayout } from "../../../backend/src/field-layout.js";
 import {
   ChevronLeft,
   Square,
@@ -40,6 +41,9 @@ export default function FieldMap() {
   return <Workspace key={id} id={id} />;
 }
 function Workspace({ id }) {
+  const { state } = useLocation();
+  const navigate = useNavigate();
+  const fromTemplate = state?.layout === "template" || state?.layout === "empty";
   const url = "/experiments/" + encodeURIComponent(id) + "/map";
   const remote = useData(url),
     experiments = useData("/experiments"),
@@ -75,9 +79,19 @@ function Workspace({ id }) {
     setSelected((k) => (data.items.some((i) => i.key === k) ? k : focus?.key || ""));
   }
   useEffect(() => {
-    if (!editing && remote.data && (!saved.current || remote.data.version > saved.current.version))
-      load(remote.data);
-  }, [remote.data, editing]);
+    if (editing || !remote.data) return;
+    const first = !saved.current;
+    if (!first && remote.data.version <= saved.current.version) return;
+    load(remote.data);
+    if (first && fromTemplate && !remote.data.items.length) {
+      if (state.layout === "template") {
+        const layout = fieldLayout();
+        dispatch({ type: "change", map: { ...remote.data, mode: "plan", items: layout } });
+        setSelected(layout.find((item) => item.key === state.selected)?.key || layout[0].key);
+      }
+      setEditing(true);
+    }
+  }, [remote.data, editing, fromTemplate, state]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e) => {
@@ -211,6 +225,10 @@ function Workspace({ id }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(current),
       });
+      if (fromTemplate && data.items.length) {
+        navigate("/", { replace: true, state: { experiment: id } });
+        return;
+      }
       load(data);
       choose("select");
       setEditing(false);

@@ -75,6 +75,11 @@ async function run() {
     await page.goto(origin);
     await button("标位置").waitFor();
     assert.equal(requests, 0);
+    await button("高德底图").click();
+    await page.getByText("等待设备上报位置").waitFor();
+    assert.equal(await page.locator(".amap-point, .geo-overlay, .amap-reported").count(), 0);
+    await button("田块示意").click();
+    await page.locator(".fm-canvas").waitFor();
     await button("标位置").click();
     await page.locator(".site-picker .amap-loading").waitFor({ state: "detached" });
     await page.locator(".site-picker .amap-host").click();

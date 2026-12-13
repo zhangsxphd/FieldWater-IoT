@@ -10,7 +10,6 @@ import {
   Empty,
   Status,
   fmt,
-  Refresh,
   RuntimeMode,
   query,
 } from "../shared.jsx";
@@ -29,18 +28,24 @@ export default function Overview() {
   }
   return (
     <>
-      {field.data?.map ? (
+      {field.data ? (
         <FieldBoard key={field.data.experiment_id} snapshot={field} demo={demo} refresh={refresh} />
       ) : field.error ? (
         <p className="field-error" role="alert">田块图暂不可用。<button onClick={field.reload}>重试</button></p>
-      ) : field.data && (
-        <div className="field-setup">
-          <Link to="/research">绘制田块图 →</Link>
-          <Refresh onClick={refresh} />
-        </div>
-      )}
+      ) : <p role="status">正在读取田块图…</p>}
       <State state={summary}>
-        {(d) => (
+        {(d) => !d.gateways.total && !d.sensors.total ? (
+          <div className="field-connections">
+            <Link to="/devices?tab=gateways">在线网关 <b>{d.gateways.online} / {d.gateways.total}</b></Link>
+            <Link to="/devices?tab=sensors">已登记仪器 <b>{d.sensors.total}</b></Link>
+            <Link to="/devices?tab=gateways">登记网关 →</Link>
+            <Link to="/diagnostics">接收诊断 →</Link>
+            {mode === "live" && <details className="demo-entry">
+              <summary>本地演示</summary>
+              <p>运行 <code>npm run demo --prefix frontend</code> 后，<a href="http://127.0.0.1:5182/">打开演示平台 ↗</a></p>
+            </details>}
+          </div>
+        ) : (
           <>
             <Panel>
               <div className="stats-grid">
@@ -68,36 +73,6 @@ export default function Overview() {
                 {d.sensors.freshness_unconfigured} 台时效未配置
               </div>
             </Panel>
-            {(!d.gateways.total || !d.sensors.total) && (
-              <Panel title="开始建立你的监测系统">
-                <div className="onboarding">
-                  <Link to="/devices?tab=gateways">
-                    <b>01</b>
-                    <strong>登记实际网关</strong>
-                    <span>填写型号与通信配置</span>
-                  </Link>
-                  <Link to="/devices?tab=sensors">
-                    <b>02</b>
-                    <strong>关联传感器</strong>
-                    <span>独立配置数据时效</span>
-                  </Link>
-                  <Link to="/settings">
-                    <b>03</b>
-                    <strong>核实接入资料</strong>
-                    <span>协议与身份认证待确认</span>
-                  </Link>
-                  <Link to="/diagnostics">
-                    <b>04</b>
-                    <strong>检查接收链路</strong>
-                    <span>原文、质量、有效测量</span>
-                  </Link>
-                </div>
-                {mode === "live" && <details className="demo-entry">
-                  <summary>尚无仪器？体验本地演示</summary>
-                  <p>在项目根目录运行 <code>npm run demo --prefix frontend</code>，然后<a href="http://127.0.0.1:5182/">打开演示平台 ↗</a>。</p>
-                </details>}
-              </Panel>
-            )}
             <p className="scope-text">
               最后有效数据接收：
               {d.last_received_at ? fmt(d.last_received_at) : "暂无实测数据"}
@@ -105,9 +80,9 @@ export default function Overview() {
           </>
         )}
       </State>
-      {!field.data?.map && <State state={sensors}>
+      {!field.data?.map && sensors.data?.length > 0 && <State state={sensors}>
         {(rows) => (
-          <div className="measure-grid">
+          <div className="measure-grid" aria-label="独立仪器读数">
             {[
               ["water_level", "水位监测", Waves],
               ["electromagnetic_flow", "流量监测", Droplets],
@@ -115,7 +90,8 @@ export default function Overview() {
             ].map(([type, title, Icon]) => {
               const found = rows.filter((r) => r.type === type);
               const device = found.filter(s => s.last_valid_at).sort((a, b) => b.last_valid_at.localeCompare(a.last_valid_at))[0] || found[0];
-              const metrics = device?.metrics.filter(m => m.latest_value != null) || [];
+              if (!device) return null;
+              const metrics = device.metrics.filter(m => m.latest_value != null);
               const metric = metrics.find(m => m.semantics === "instantaneous") || metrics[0];
               const total = metrics.find(m => m !== metric && m.semantics === "cumulative");
               const scope = metric && query({ sensor_id: device.id, measurement_code: metric.measurement_code,
@@ -131,9 +107,9 @@ export default function Overview() {
                       {total && <p>最近有效{total.measurement_code} {total.latest_value} {total.unit}
                         {total.data_status !== "fresh" && <Status value={total.data_status} />}</p>}
                       {metric.data_status !== "fresh" && <Status value={metric.data_status} />}
-                    </> : <div className="no-value">{device ? "暂无有效读数" : "尚未登记仪器"}</div>}
-                    <Link to={scope ? "/monitor?" + scope : device ? "/devices/" + encodeURIComponent(device.id) : "/devices?tab=sensors"}>
-                      {scope ? "查看指标趋势 →" : device ? "查看仪器 →" : "前往登记 →"}
+                    </> : <div className="no-value">暂无有效读数</div>}
+                    <Link to={scope ? "/monitor?" + scope : "/devices/" + encodeURIComponent(device.id)}>
+                      {scope ? "查看指标趋势 →" : "查看仪器 →"}
                     </Link>
                   </div>
                 </section>
@@ -142,7 +118,7 @@ export default function Overview() {
           </div>
         )}
       </State>}
-      <Panel
+      {(sensors.data?.length > 0 || sensors.error) && <Panel
         title="需要关注"
         extra={<Link to="/alarms?status=open">待处理告警 →</Link>}
       >
@@ -177,8 +153,8 @@ export default function Overview() {
             );
           }}
         </State>
-      </Panel>
-      <div className="dashboard-grid">
+      </Panel>}
+      {(gateways.data?.length > 0 || gateways.error || sensors.data?.length > 0) && <div className="dashboard-grid">
         <Panel title="网关通信">
           <State state={gateways}>
             {(rows) =>
@@ -241,7 +217,7 @@ export default function Overview() {
             }
           </State>
         </Panel>
-      </div>
+      </div>}
     </>
   );
 }

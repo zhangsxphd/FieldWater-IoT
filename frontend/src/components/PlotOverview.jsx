@@ -12,12 +12,12 @@ export function PlotPicker({ plots, plot, onPick }) {
     <div className="plot-picker">
       <select
         aria-label="查看田块"
-        value={plot?.plot_id || ""}
-        onChange={(e) => onPick(plots.find((p) => p.plot_id === e.target.value))}
+        value={plot?.plot_id ?? plot?.key ?? ""}
+        onChange={(e) => onPick(plots.find((p) => (p.plot_id ?? p.key) === e.target.value))}
       >
         <option value="">全部田块（{plots.length}）</option>
         {plots.map((p) => (
-          <option key={p.key} value={p.plot_id}>
+          <option key={p.key} value={p.plot_id ?? p.key}>
             {p.label}
           </option>
         ))}
@@ -83,10 +83,12 @@ export function PlotOverview({ plots, rows, experiment, onPick }) {
             onChange={(e) => setSearch(e.target.value)}
           />
         </label>
-        <label>
-          <input type="checkbox" checked={installed} onChange={(e) => onlyInstalled(e.target.checked)} />
-          只看已装仪器
-        </label>
+        {experiment && (
+          <label>
+            <input type="checkbox" checked={installed} onChange={(e) => onlyInstalled(e.target.checked)} />
+            只看已装仪器
+          </label>
+        )}
         <span>
           {matches.length} / {plots.length} 块
         </span>
@@ -108,16 +110,24 @@ export function PlotOverview({ plots, rows, experiment, onPick }) {
                 <tr key={p.key}>
                   <th scope="row">{p.label}</th>
                   <td>
-                    <Readings
-                      rows={devices.filter((s) => s.type === "water_level")}
-                      experiment={experiment}
-                    />
+                    {experiment ? (
+                      <Readings
+                        rows={devices.filter((s) => s.type === "water_level")}
+                        experiment={experiment}
+                      />
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td>
-                    <Readings
-                      rows={devices.filter((s) => s.type === "electromagnetic_flow")}
-                      experiment={experiment}
-                    />
+                    {experiment ? (
+                      <Readings
+                        rows={devices.filter((s) => s.type === "electromagnetic_flow")}
+                        experiment={experiment}
+                      />
+                    ) : (
+                      "—"
+                    )}
                   </td>
                   <td>
                     <button aria-label={"定位田块 " + p.label} onClick={() => onPick(p)}>

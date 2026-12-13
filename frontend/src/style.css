@@ -705,33 +705,6 @@ td {
   line-height: 1.7;
   color: #526d5c;
 }
-.onboarding {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 18px;
-}
-.onboarding a {
-  padding: 12px;
-  border-right: 1px solid #e5eee8;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-.onboarding a:last-child {
-  border: 0;
-}
-.onboarding b {
-  color: #85ab94;
-  font-size: 22px;
-}
-.onboarding strong {
-  color: #244d35;
-  font-size: 15px;
-}
-.onboarding span {
-  color: #697f71;
-  font-size: 12px;
-}
 .scope {
   display: flex;
   gap: 20px;
@@ -860,7 +833,6 @@ td small {
   min-width: 0;
 }
 @media (max-width: 900px) {
-  .onboarding,
   .readiness,
   .detail-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -870,10 +842,6 @@ td small {
   .top-right {
     font-size: 11px;
     gap: 12px;
-  }
-  .onboarding {
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
   }
   .readiness {
     grid-template-columns: 1fr;

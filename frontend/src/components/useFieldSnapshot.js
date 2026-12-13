@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { api, query } from "../shared.jsx";
 
 // Keep the last snapshot visible on a network failure, but never present it as current.
 export function useFieldSnapshot() {
-  const [experiment, select] = useState("");
+  const { state } = useLocation();
+  const [experiment, select] = useState(state?.experiment ?? "");
   const [snapshot, set] = useState({});
   const [revision, refresh] = useState(0);
   useEffect(() => {

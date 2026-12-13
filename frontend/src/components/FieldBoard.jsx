@@ -1,4 +1,6 @@
 import AmapLayer from "./AmapLayer.jsx";
+import StartLayout from "./StartLayout.jsx";
+import { fieldLayout } from "../../../backend/src/field-layout.js";
 import SiteDialog, { markerUrl } from "./SiteDialog.jsx";
 import "./site.css";
 import React, { useEffect, useState } from "react";
@@ -15,6 +17,8 @@ import {
   X,
   Table2,
   RefreshCw,
+  Waves,
+  Gauge,
 } from "lucide-react";
 import { isPlot } from "../map/model.js";
 import Canvas from "../map/Canvas.jsx";
@@ -93,8 +97,11 @@ function Timeline({ frames, replay, disabled }) {
 
 export default function FieldBoard({ snapshot, demo, refresh }) {
   const { data, error, select } = snapshot;
-  const { at, map, experiments, experiment_id: id, stations } = data;
-  const name = experiments.find((e) => e.id === id).name;
+  const { at, experiments, experiment_id: id, stations } = data;
+  const preview = !data.map;
+  const map = data.map ?? { mode: "plan", items: fieldLayout() };
+  const name = experiments.find((e) => e.id === id)?.name;
+  const [starting, start] = useState(false);
   const [target, focus] = useState({});
   const [fit, reset] = useState(0);
   const [compare, showComparison] = useState(false);
@@ -114,7 +121,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
     .sort((a, b) => b.observed_at.localeCompare(a.observed_at));
   const site = map.site || deviceSites[0];
   const automatic = !map.site && !!deviceSites.length;
-  const showBase = data.amap_enabled && site && !mapError && (basemap ?? (!!site.anchor || automatic));
+  const showBase = data.amap_enabled && !mapError && (basemap ?? (!!site?.anchor || automatic));
   function changeSite(next) {
     openSite(false);
     setBase(!!next.site?.anchor);
@@ -148,12 +155,12 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
   const visible = plot ? hits : rows;
   function pick(p) {
     focus({ key: p?.key });
-    if (p && showBase && !site.anchor) setBase(false);
+    if (p && showBase && !site?.anchor) setBase(false);
     showComparison(false);
     reset((v) => v + 1);
   }
   function locate(r) {
-    if (showBase && !site.anchor) setBase(false);
+    if (showBase && !site?.anchor) setBase(false);
     if (target.pin === r.installation_id) return focus({});
     focus({ key: items.find((t) => t.plot_id === r.plot_id)?.key, pin: r.installation_id });
   }
@@ -164,10 +171,12 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
     (map.layout_version ?? map.version) === 1 &&
     rows.some((r) => r.sensor_id === "demo-flow" && r.flowing);
   return (
-    <section className="field-board" aria-label="田间实况">
+    <section className="field-board" aria-label={preview ? "田块布局模板" : "田间实况"}>
       <div className="field-head">
         <MapIcon size={20} />
-        {experiments.length === 1 ? (
+        {preview ? (
+          <h2>田块布局</h2>
+        ) : experiments.length === 1 ? (
           <h2>{demo ? name.replace(/（演示）$/, "") : name}</h2>
         ) : (
           <select aria-label="选择田块图" value={id} onChange={(e) => select(e.target.value)}>
@@ -178,39 +187,55 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
             ))}
           </select>
         )}
-        <span className="field-sync" data-replay={!!frame} title={fmt(frame || at)}>
-          {error
-            ? "刷新中断"
-            : frame
-              ? "演示回放 · " + clock(frame)
-              : demo
-                ? "演示数据 · " + clock(at)
-                : "每 5 秒刷新 · " + new Date(at).toLocaleTimeString("zh-CN", { hour12: false })}
-        </span>
+        {preview ? (
+          <span className="template-label">模板 · 未保存</span>
+        ) : (
+          <span className="field-sync" data-replay={!!frame} title={fmt(frame || at)}>
+            {error
+              ? "刷新中断"
+              : frame
+                ? "演示回放 · " + clock(frame)
+                : demo
+                  ? "演示数据 · " + clock(at)
+                  : "每 5 秒刷新 · " + new Date(at).toLocaleTimeString("zh-CN", { hour12: false })}
+          </span>
+        )}
         <div className="field-actions">
-          <button
-            onClick={() => openSite(true)}
-            className="site-button"
-            title={site?.name}
-            aria-label={map.site ? "修改场地位置" : "标位置"}
-          >
-            <MapPin size={15} />
-            <span>{automatic ? "设备上报位置" : site?.name || "标位置"}</span>
-          </button>
+          {!preview && (
+            <button
+              onClick={() => openSite(true)}
+              className="site-button"
+              title={site?.name}
+              aria-label={map.site ? "修改场地位置" : "标位置"}
+            >
+              <MapPin size={15} />
+              <span>{automatic ? "设备上报位置" : site?.name || "标位置"}</span>
+            </button>
+          )}
           <button onClick={refresh}>
             <RefreshCw size={14} />
             刷新
           </button>
-          <button onClick={() => animate(!motion)} aria-pressed={motion}>
-            <Activity size={15} />
-            {motion ? "关闭动效" : "开启动效"}
-          </button>
-          <Link to={"/research/map/" + encodeURIComponent(id)}>
-            <PencilLine size={14} />
-            编辑田块图
-          </Link>
+          {!!rows.length && (
+            <button onClick={() => animate(!motion)} aria-pressed={motion}>
+              <Activity size={15} />
+              {motion ? "关闭动效" : "开启动效"}
+            </button>
+          )}
+          {preview ? (
+            <button className="start-layout" onClick={() => start(true)}>
+              <PencilLine size={14} />
+              编辑田块图
+            </button>
+          ) : (
+            <Link to={"/research/map/" + encodeURIComponent(id)}>
+              <PencilLine size={14} />
+              编辑田块图
+            </Link>
+          )}
         </div>
       </div>
+      {starting && <StartLayout selected={selected?.key} onClose={() => start(false)} />}
       {editingSite && (
         <SiteDialog
           map={map}
@@ -229,11 +254,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
       )}
       <div className="field-context">
         <SharedRain gauges={gauges} demo={demo} experiment={id} />
-        <button
-          className="compare-toggle"
-          aria-pressed={compare}
-          onClick={() => showComparison(!compare)}
-        >
+        <button className="compare-toggle" aria-pressed={compare} onClick={() => showComparison(!compare)}>
           {compare ? (
             <>
               <MapIcon size={15} />
@@ -256,7 +277,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
         <div className="field-body">
           <div className="field-view">
             <div className="fm field-plan" data-stream={!!demoChannel}>
-              {site && (
+              {(site || data.amap_enabled) && (
                 <div className="site-tools">
                   {data.amap_enabled && (
                     <button
@@ -267,24 +288,26 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                       }}
                     >
                       <Layers size={13} />
-                      {showBase ? "田块示意" : site.anchor ? "高德底图" : "查看周边"}
+                      {showBase ? "田块示意" : !site || site.anchor ? "高德底图" : "查看周边"}
                     </button>
                   )}
-                  <a
-                    href={markerUrl(site)}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={
-                      (automatic ? "设备上报 · " + site.observed_at + " · " : "") +
-                      site.name +
-                      " · " +
-                      site.lng +
-                      "," +
-                      site.lat
-                    }
-                  >
-                    高德地图 ↗
-                  </a>
+                  {site && (
+                    <a
+                      href={markerUrl(site)}
+                      target="_blank"
+                      rel="noreferrer"
+                      title={
+                        (automatic ? "设备上报 · " + site.observed_at + " · " : "") +
+                        site.name +
+                        " · " +
+                        site.lng +
+                        "," +
+                        site.lat
+                      }
+                    >
+                      高德地图 ↗
+                    </a>
+                  )}
                 </div>
               )}
               {mapError && (
@@ -294,7 +317,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
               )}
               {showBase ? (
                 <AmapLayer
-                  key={[site.lng, site.lat, site.heading].join(",")}
+                  key={[site?.lng, site?.lat, site?.heading].join(",")}
                   site={site}
                   reported={automatic ? deviceSites : []}
                   fitId={fit}
@@ -334,9 +357,11 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                 <button className="field-selection" onClick={() => focus({})} aria-label="清除选择">
                   {selected.label}
                   {isPlot(selected)
-                    ? hits.length
-                      ? " · " + hits.length + " 台仪器"
-                      : " · 暂无在用仪器"
+                    ? preview
+                      ? " · 模板"
+                      : hits.length
+                        ? " · " + hits.length + " 台仪器"
+                        : " · 暂无在用仪器"
                     : ""}
                   <X size={14} />
                 </button>
@@ -346,7 +371,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
           </div>
           <div className="field-aside">
             <PlotPicker plots={plots} plot={plot} onPick={pick} />
-            <div className="field-list" data-count={Math.min(2, visible.length)}>
+            <div className="field-list" data-count={rows.length ? Math.min(2, visible.length) : 2}>
               {visible.length ? (
                 visible.map((r) => (
                   <StationRow
@@ -362,11 +387,31 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                     }}
                   />
                 ))
-              ) : (
+              ) : rows.length ? (
                 <div className="empty">
-                  {plot ? plot.label + " 暂无在用水位计或流量计" : "当前试验图上尚无在用水位计或流量计"}
+                  {plot?.label} 暂无在用水位计或流量计
                   <Link to="/research">登记安装记录 →</Link>
                 </div>
+              ) : (
+                [
+                  [Waves, "田面水位", "water_level"],
+                  [Gauge, "瞬时流量", "electromagnetic_flow"],
+                ].map(([Icon, label, type]) => (
+                  <article key={type} className={"station-row " + type}>
+                    <strong className="station-heading">
+                      <Icon size={18} />
+                      {label}
+                      <span>{plot?.label}</span>
+                    </strong>
+                    <div className="station-measure">
+                      <span className="station-number">—</span>
+                    </div>
+                    <div className="station-meta">
+                      {preview ? "待接入" : "未关联仪器"}
+                      {!preview && <Link to="/research">登记安装 →</Link>}
+                    </div>
+                  </article>
+                ))
               )}
             </div>
           </div>

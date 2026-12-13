@@ -52,13 +52,13 @@ const root = resolve(__dirname, "..");
         .slice(0, 16);
     };
     await page.goto(base + "/", { waitUntil: "networkidle" });
-    assert.match(
-      await page.locator("main").innerText(),
-      /开始建立你的监测系统/,
-    );
-    assert.match(await page.locator("main").innerText(), /网关在线率\n—/);
+    assert.match(await page.locator("main").innerText(), /模板 · 未保存/);
+    assert.doesNotMatch(await page.locator("main").innerText(), /开始建立你的监测系统/);
+    assert.match(await page.locator(".field-connections").innerText(), /在线网关\s*0 \/ 0/);
+    assert.equal(await page.locator(".field-board [data-feature]").count(), 17);
+    assert.deepEqual(await page.locator(".station-number").allInnerTexts(), ["—", "—", "—"]);
     assert.match(await page.title(), /田水智联/);
-    assert.equal(await page.locator(".demo-badge, .field-board, .field-timeline").count(), 0);
+    assert.equal(await page.locator(".demo-badge, .station-pin, .field-timeline, .field-trace, .onboarding").count(), 0);
     assert.equal(await page.locator("vite-error-overlay").count(), 0);
     await shot("overview-empty-desktop");
     for (const route of [

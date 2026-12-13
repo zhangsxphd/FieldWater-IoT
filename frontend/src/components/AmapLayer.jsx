@@ -217,7 +217,7 @@ export default function AmapLayer({ site, plan, onPick, onFail, fitId, reported 
         </div>
       )}
       {ready && !onPick && (
-        <span className="amap-caption">{showPlan ? "按中心和朝向估算 · 非测绘边界" : "场地位置"}</span>
+        <span className="amap-caption">{!site ? "等待设备上报位置" : showPlan ? "按中心和朝向估算 · 非测绘边界" : "场地位置"}</span>
       )}
       <div className="amap-buttons">
         <button type="button" aria-label="放大底图" onClick={() => instance.current?.zoomIn()}>

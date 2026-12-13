@@ -111,9 +111,10 @@ export function SharedRain({ gauges, demo, experiment }) {
   if (!r)
     return (
       <div className="site-rain">
-        <CloudRain size={18} />
-        全场雨量<span>未关联雨量计</span>
-        <Link to="/research">登记安装 →</Link>
+        <strong><CloudRain size={18} />全场雨量</strong>
+        <span className="station-number">—</span>
+        <span>{experiment ? "未关联雨量计" : "待接入"}</span>
+        {experiment && <Link to="/research">登记安装 →</Link>}
       </div>
     );
   const { metric, sample, warning } = r;

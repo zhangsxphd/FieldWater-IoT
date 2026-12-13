@@ -214,7 +214,8 @@ async function run() {
       await chooser.selectOption("qa-map");
       await page.locator('[data-station="qa-level"]').waitFor();
       assert.equal(await page.locator(".field-timeline").count(), 0);
-      assert.match(await page.locator(".station-number").innerText(), /—/);
+      assert.match(await page.locator('[data-station="qa-level"] .station-number').innerText(), /—/);
+      assert.match(await page.locator(".site-rain").innerText(), /未关联雨量计/);
       assert.equal(await page.locator(".station-pin").getAttribute("data-pulse"), "false");
       await chooser.selectOption("demo-irrigation");
       await page.locator(".field-timeline").waitFor();

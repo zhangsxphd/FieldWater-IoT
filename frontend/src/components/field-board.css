@@ -25,9 +25,7 @@
 .field-sync::before {content:"";background:#567b66;width:7px;height:7px;border-radius:50%}
 .field-sync[data-replay=true] {color:#8c551a;font-weight:650}
 .field-sync[data-replay=true]::before{background:#b77919}
-.field-error,.field-setup {padding:14px 18px;font-size:14px;line-height:1.6;background:#fff4de;color:#7e450c}
-.field-setup {background:#e8f2ea;color:#395645;border-radius:6px}
-.field-setup a {margin-right:10px;font-weight:600}
+.field-error {padding:14px 18px;font-size:14px;line-height:1.6;background:#fff4de;color:#7e450c}
 .field-body {display:grid;grid-template-columns:minmax(0,1fr) clamp(265px,29%,365px);min-width:0}
 .field-view {display:flex;flex-direction:column;min-width:0}
 .field-plan {position:relative;flex:1;min-height:clamp(400px,min(44cqw,54vh),650px);isolation:isolate}
@@ -138,10 +136,9 @@
   .station-row {padding:10px 6px}
   .station-heading {font-size:12px}
 }
-.field-setup,.field-context,.site-rain,.site-rain strong,.rain-link,.plot-picker,.plot-filters,.plot-filters label {
+.field-context,.site-rain,.site-rain strong,.rain-link,.plot-picker,.plot-filters,.plot-filters label {
  display:flex;align-items:center;gap:12px
 }
-.field-setup {margin:0 0 16px;justify-content:space-between}
 .field-context {padding:11px 20px;justify-content:space-between;background:#f7f9fc;border-bottom:1px solid var(--line)}
 .site-rain {flex-wrap:wrap;min-width:0;font-size:13px;color:var(--quiet)}
 .site-rain select {max-width:155px;font-size:12px;padding:5px}
@@ -205,4 +202,24 @@
  .station-meta span {flex-basis:auto}
  .station-meta time {font-size:10px}
  .station-number {font-size:24px}
+}
+.template-label {
+  font-size:12px;color:#86571a;background:#fff6e5;border:1px solid #efdfc3;
+  border-radius:4px;padding:3px 7px
+}
+.field-actions .start-layout {
+  padding:8px 12px;background:#155740;color:white;border:0;border-radius:6px
+}
+.field-actions .start-layout:hover {background:#0c402c;text-decoration:none}
+.field-connections {
+  display:flex;gap:12px 24px;align-items:center;flex-wrap:wrap;
+  font-size:13px;padding:0 6px 14px;font-variant-numeric:tabular-nums
+}
+.field-connections a:nth-child(-n+2) {color:#586e64}
+.field-connections b {margin-left:4px;color:#173a31}
+.field-connections a:nth-child(2) {margin-right:auto}
+.field-connections a:hover {text-decoration:underline}
+.field-connections .demo-entry {margin:0;font-size:13px}
+@media(max-width:620px) {
+  .field-connections {gap:10px 14px;padding:0 2px;font-size:12px}
 }
