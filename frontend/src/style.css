@@ -1268,3 +1268,10 @@ summary {
   .research-list > div { flex-wrap: wrap; }
   .research-list > div > span { flex-basis: 100%; }
 }
+
+.flow-connection { overflow-wrap: anywhere; }
+.flow-connection code { display: block; background: #f3f8f5; padding: 10px; user-select: all; }
+.flow-connection form { display: grid; justify-items: start; gap: 12px; margin: 16px 0; }
+.flow-connection label { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
+.flow-connection input[name=evidence] { width: min(340px, 100%); }
+.flow-connection summary { font-size: 14px; color: #087742; }

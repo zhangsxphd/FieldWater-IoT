@@ -1,3 +1,4 @@
+import { flowParser, readFlow } from "../modules/protocols/flow.js";
 import { TextDecoder } from "node:util";
 import { ingest } from "../ingest.js";
 import { listProfiles } from "../profiles.js";
@@ -24,8 +25,10 @@ function normalized(body, sensor, profile) {
   if (body.protocol_version !== "1.0" || body.sensor_type !== sensor.type ||
       !isSequence(body.sequence) || body.source !== "device" || body.test_mode !== false)
     throw Error("版本、来源、仪器类型或序号不符合 FieldWater v1");
-  if (!profile || profile.version !== body.profile_version || profile.parser_version !== "fieldwater-json-v1")
+  if (!profile || profile.version !== body.profile_version)
     throw Error("仪器当前档案与报文版本或解析器不匹配");
+  if (profile.parser_version === flowParser) return readFlow(body, profile);
+  if (profile.parser_version !== "fieldwater-json-v1") throw Error("仪器当前解析器不匹配");
   const values = body.payload?.measurements;
   if (!Array.isArray(values) || !values.length || values.length > 64)
     throw Error("测量列表必须包含 1–64 项");

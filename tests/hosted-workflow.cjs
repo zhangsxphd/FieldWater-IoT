@@ -109,11 +109,25 @@ async function run() {
     await page.locator('[data-feature="B03"][aria-label="东三"]').waitFor();
     assert.equal(await page.locator(".template-label").count(), 0);
     // All records here live in the isolated hosted-mode fixture.
-    db.exec(`INSERT INTO sensors(id, name, type, gateway_id, model, manufacturer) VALUES
-      ('TEST-FM01','智能流量监测仪','electromagnetic_flow','water-gw','FM01','示例厂家'),
+    db.exec(`INSERT INTO gateways(id,name,transport) VALUES('123456789012345','隔离测试网关二','MQTT');
+      INSERT INTO sensors(id, name, type, gateway_id, model, manufacturer) VALUES
+      ('TEST-FM01','智能流量监测仪','electromagnetic_flow','123456789012345','FM01','示例厂家'),
       ('TEST-FM02','测试仪器二','electromagnetic_flow','water-gw','FM02','示例厂家')`);
     await page.setViewportSize({width:1440,height:960});
     await page.goto(origin + "/devices/TEST-FM01");
+    await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
+    await page.getByText("fieldwater/v1/gateways/123456789012345/telemetry", {exact:true}).waitFor();
+    await button("建立只读联调档案").click();
+    assert.equal(count("protocol_profiles"),0);
+    await page.getByLabel("核对依据").fill("隔离测试，说明书协议向量");
+    await page.getByLabel(/已核对站号/).check();
+    await button("建立只读联调档案").click();
+    await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
+    await page.getByText(/当前档案 flow-01/).waitFor();
+    assert.equal(count("protocol_profiles"),1);
+    assert.equal(await button("建立只读联调档案").count(),0);
+    await shot("flow-connection");
+    await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
     await button("编辑铭牌").click();
     await page.getByLabel("使用单位").fill("示例使用单位");
     await page.getByLabel("公开这张铭牌").check();
@@ -139,7 +153,7 @@ async function run() {
     await page.getByRole("heading", {name:"智能流量监测仪"}).waitFor();
     assert.equal(await page.locator("nav").count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    assert.doesNotMatch(await page.locator("body").innerText(), /water-gw|TEST-FM02/);
+    assert.doesNotMatch(await page.locator("body").innerText(), /water-gw|123456789012345|TEST-FM02/);
     await shot("plate-mobile");
     if (process.env.FIELDWATER_QA_OUTPUT) {
       await page.setViewportSize({width:853,height:1844});
@@ -152,6 +166,8 @@ async function run() {
     await button("登录").click();
     await page.getByRole("link", {name:"查看监测", exact:true}).waitFor();
     await button("编辑铭牌").waitFor();
+    await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
+    await shot("flow-mobile");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await button("退出登录").click();
     await page.getByRole("heading", { name: "登录监测平台" }).waitFor();

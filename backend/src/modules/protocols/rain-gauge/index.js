@@ -1,12 +1,7 @@
+import { crc16 } from "../modbus.js";
+export { crc16 };
+
 // A read response carries no register address: the caller must supply verified request context.
-export function crc16(bytes) {
-  let crc = 0xffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let i = 0; i < 8; i++) crc = (crc & 1) ? ((crc >>> 1) ^ 0xa001) : (crc >>> 1);
-  }
-  return crc;
-}
 export function parseRainGauge(frame, { address, register, quantity } = {}) {
   if (!Buffer.isBuffer(frame)) throw new Error('frame must be a Buffer');
   if (!Number.isInteger(address) || address < 1 || address > 247) throw new Error('verified slave address required');

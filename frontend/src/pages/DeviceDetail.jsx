@@ -1,3 +1,4 @@
+import FlowConnection from "../components/FlowConnection.jsx";
 import { PlateManager } from "./Nameplates.jsx";
 import React, { useState } from "react";
 import { Link, useParams } from "react-router-dom";
@@ -70,6 +71,7 @@ export default function DeviceDetail() {
                 </div>
               </div>
             </Panel>
+            {d.type === "electromagnetic_flow" && <FlowConnection sensor={d} reload={data.reload} />}
             <PlateManager sensor={d} reload={data.reload} />
             <Panel title="指标状态">
               {d.metrics?.length ? (
