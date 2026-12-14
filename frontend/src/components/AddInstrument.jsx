@@ -50,7 +50,7 @@ export default function AddInstrument({ close, reload, shared }) {
       <p role="status"><strong>{saved.name}</strong>{!saved.name.endsWith(saved.id) && " · " + saved.id} 已关联 IMEI {saved.gateway_id}。</p>
       {saved.template ? <>
         {saved.mqtt && <MqttAccount id={saved.id} state={saved.mqtt.state} />}
-        <p>瞬时流量和正向累计量已建档。收到读数后，可在接收诊断中核对。</p>
+        <p>瞬时流量和正向累计量已建档。可在首页查看读数或选择仪器立即查询。</p>
         {hosted && <Link to="/settings?group=flow">查看流量计总组 →</Link>}
       </> : <p>请按仪表的实际协议补充档案并配置通信账号。</p>}
       <div className="instrument-actions">

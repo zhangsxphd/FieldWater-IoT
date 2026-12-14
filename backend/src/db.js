@@ -131,6 +131,11 @@ const migrations = [
     ALTER TABLE telemetry_raw ADD COLUMN flow_request TEXT;
     ALTER TABLE telemetry_raw ADD COLUMN flow_first_raw_id INTEGER REFERENCES telemetry_raw(id);
   `),
+  (db) => db.exec(`
+    ALTER TABLE flow_group_settings ADD COLUMN interval_minutes INTEGER NOT NULL DEFAULT 15
+      CHECK(typeof(interval_minutes)='integer' AND interval_minutes BETWEEN 1 AND 1440);
+    UPDATE flow_group_settings SET interval_minutes=1 WHERE enabled=1;
+  `),
 ];
 
 export function openDatabase(file) {

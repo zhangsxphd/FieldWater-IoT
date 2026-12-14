@@ -1,3 +1,4 @@
+import LiveReadings from "../components/LiveReadings.jsx";
 import React, { useContext, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import {
@@ -21,7 +22,8 @@ import { demoLevelScope } from "../components/DemoWorkspace.jsx";
 export default function DataWorkspace({ mode }) {
   const [params, setParams] = useSearchParams();
   const demo = useContext(RuntimeMode) === "demo";
-  const devices = useData("/devices"),
+  const live = mode === "monitor" && !demo;
+  const devices = useData(live ? "/dashboard/readings" : "/devices", live ? 5000 : 30000, live),
     series = useData("/telemetry/series"),
     experiments = useData("/experiments"),
     plots = useData("/plots");
@@ -69,7 +71,13 @@ export default function DataWorkspace({ mode }) {
         ))}
       </div>
       <State state={devices}>
-        {(rows) => (
+        {(rows) => live && rows.length ? (
+          <>
+            <LiveReadings rows={rows} reload={devices.reload} />
+            {selected?.metrics.some(m => m.measurement_code === code && m.unit === unit && m.latest_value != null) &&
+              <Results key={params.toString()} params={params} mode={mode} />}
+          </>
+        ) : (
           <State state={series}>
             {() =>
               rows.length ? (

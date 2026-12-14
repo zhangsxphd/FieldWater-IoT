@@ -72,7 +72,16 @@ test("single meter registration requires explicit hosted login, origin and templ
   assert.equal(reveal.headers["cache-control"], "no-store");
   assert.ok(!db.serialize().includes(Buffer.from(secret)));
   assert.equal((await post({ ...confirm, enabled:true, command:"other" }, base+"polling")).statusCode, 400);
-  assert.equal((await post({ ...confirm, enabled:true }, base+"polling")).json().enabled,true);
+  const read = "/api/instruments/TEST-FM/read";
+  const code = { measurement_code: "flow_rate" };
+  assert.equal((await post(code, read, { cookie: "" })).statusCode, 401);
+  assert.equal((await post(code, read, { origin: "" })).statusCode, 403);
+  assert.equal((await post({ ...code, command: "invalid" }, read)).statusCode, 400);
+  assert.equal((await post(code, read)).statusCode, 409);
+  for (const interval_minutes of [0, -1, 1.5, 1441, null, "15"])
+    assert.equal((await post({ ...confirm, enabled:true, interval_minutes }, base+"polling")).statusCode,400);
+  assert.equal((await post({ ...confirm, enabled:true }, base+"polling")).json().interval_minutes,15);
+  assert.equal((await post({ ...confirm, enabled:true, interval_minutes: 30 }, base+"polling")).json().interval_minutes,30);
   assert.equal((await post({ ...confirm, enabled:false }, base+"polling")).json().enabled,false);
   assert.equal((await post({ id:"rain", type:"rainfall", gateway_id:meter.imei, name:"station" }, "/api/devices")).statusCode,409);
 });

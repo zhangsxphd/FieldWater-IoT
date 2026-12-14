@@ -29,7 +29,7 @@ function exportSnapshot(db, query, mode) {
 export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now } = {}) {
   const filePrefix = mode === 'demo' ? 'fieldwater-demo' : 'fieldwater';
   app.get('/api/devices/:id', async req => {
-    const sensor = sensors(db, now()).find(s => s.id === req.params.id);
+    const sensor = sensors(db, now(), { readings: true }).find(s => s.id === req.params.id);
     if (!sensor) fail('仪器不存在', 404);
     return { ...sensor,
       plate: db.prepare("SELECT * FROM nameplates WHERE sensor_id=?").get(sensor.id) || null,

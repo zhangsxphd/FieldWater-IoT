@@ -60,20 +60,20 @@ export async function api(path, options = {}) {
   }
   return r.json();
 }
-export function useData(path) {
+export function useData(path, interval = 30000, keepOnRefresh = false) {
   const [state, set] = useState({ loading: true, data: null, error: null }),
     [version, refresh] = useState(0);
   useEffect(() => {
     let active = true,
       running = false;
     const abort = new AbortController();
-    set({ loading: true, data: null, error: null });
+    set(prev => keepOnRefresh && prev.path === path && prev.data != null ? prev : { loading: true, data: null, error: null });
     async function run() {
       if (running) return;
       running = true;
       try {
         const data = await api(path, { signal: abort.signal });
-        if (active) set({ data, loading: false, error: null });
+        if (active) set({ path, data, loading: false, error: null });
       } catch (e) {
         if (active && e.name !== "AbortError")
           set({ data: null, loading: false, error: e.message });
@@ -82,13 +82,13 @@ export function useData(path) {
       }
     }
     run();
-    const timer = setInterval(run, 30000);
+    const timer = setInterval(run, interval);
     return () => {
       active = false;
       clearInterval(timer);
       abort.abort();
     };
-  }, [path, version]);
+  }, [path, version, interval, keepOnRefresh]);
   return { ...state, reload: () => refresh((v) => v + 1) };
 }
 export function State({ state, children }) {

@@ -1,3 +1,4 @@
+import LiveReadings from "../components/LiveReadings.jsx";
 import React, { useContext } from "react";
 import FieldBoard from "../components/FieldBoard.jsx";
 import { useFieldSnapshot } from "../components/useFieldSnapshot.js";
@@ -18,7 +19,7 @@ export default function Overview() {
   const demo = mode === "demo";
   const field = useFieldSnapshot();
   const summary = useData("/dashboard/summary"),
-    sensors = useData("/devices"),
+    sensors = useData(demo ? "/devices" : "/dashboard/readings", demo ? 30000 : 5000, !demo),
     gateways = useData("/gateways");
   function refresh() {
     field.reload();
@@ -28,6 +29,9 @@ export default function Overview() {
   }
   return (
     <>
+      {!demo && <State state={sensors}>
+        {rows => <LiveReadings rows={rows} reload={sensors.reload} />}
+      </State>}
       {field.data ? (
         <FieldBoard key={field.data.experiment_id} snapshot={field} demo={demo} refresh={refresh} />
       ) : field.error ? (
@@ -69,18 +73,18 @@ export default function Overview() {
               <div className="summary-foot">
                 仪器：{d.sensors.fresh} 台数据新鲜 · {d.sensors.no_data}{" "}
                 台无有效数据 · {d.sensors.stale} 台过期 ·{" "}
-                {d.sensors.invalid_data} 台数据异常 ·{" "}
+                {d.sensors.invalid_data} 台数据异常 · {d.sensors.unverified} 台待核实 ·{" "}
                 {d.sensors.freshness_unconfigured} 台时效未配置
               </div>
             </Panel>
             <p className="scope-text">
               最后有效数据接收：
-              {d.last_received_at ? fmt(d.last_received_at) : "暂无实测数据"}
+              {d.last_received_at ? fmt(d.last_received_at) : "暂无已核实数据"}
             </p>
           </>
         )}
       </State>
-      {!field.data?.map && sensors.data?.length > 0 && <State state={sensors}>
+      {demo && !field.data?.map && sensors.data?.length > 0 && <State state={sensors}>
         {(rows) => (
           <div className="measure-grid" aria-label="独立仪器读数">
             {[
@@ -132,7 +136,7 @@ export default function Overview() {
                     <span>
                       <strong>{s.name}</strong>
                       <small>
-                        {s.data_status === "no_data"
+                        {s.data_status === "unverified" ? "核对单位与现场表显" : s.data_status === "no_data"
                           ? "查看指标定义与接收证据"
                           : s.data_status === "freshness_unconfigured"
                             ? "核实并配置数据有效期"

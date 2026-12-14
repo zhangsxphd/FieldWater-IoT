@@ -1,0 +1,131 @@
+import React, { useContext, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Activity, CloudRain, Gauge, Waves } from "lucide-react";
+import { Panel, RuntimeMode, Status, fmt, post, query, types } from "../shared.jsx";
+import "./live-readings.css";
+
+const names = {
+  flow_rate: "瞬时流量", forward_volume: "正向累计量",
+  water_level: "水位", water_level_mm: "水位", rainfall: "雨量", rainfall_mm: "雨量",
+};
+const icons = { electromagnetic_flow: Gauge, water_level: Waves, rainfall: CloudRain };
+const keyOf = m => JSON.stringify([m.measurement_code, m.unit]);
+const title = m => names[m.measurement_code] || m.measurement_code;
+const number = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 7, useGrouping: false });
+const instrument = row => row.name.endsWith(" " + row.id) || row.name === row.id ? row.name : row.name + " · " + row.id;
+
+function Reading({ metric, previous }) {
+  const { preview, latest_value: valid, data_status: status } = metric;
+  const value = preview?.value ?? valid;
+  const received = preview?.received_at ?? metric.last_valid_received_at;
+  return <div className="live-metric">
+    <div>
+      <span>{title(metric)}</span>
+      {preview && <Link className="live-review" to={"/diagnostics?raw_id=" + preview.raw_id}>待核实</Link>}
+      {preview?.stale && <Status value="stale" />}
+      {!preview && !["no_data","fresh"].includes(status) && <Status value={status} />}
+    </div>
+    <strong>{value == null ? "—" : number.format(value)} <small>{metric.unit}</small></strong>
+    <small>{received
+      ? ((previous || status === "invalid_data" ? "上次接收 " : "接收 ") + fmt(received))
+      : status === "invalid_data" ? "暂无可用读数" : "等待首次读数"}</small>
+    {!preview && metric.time_basis === "device_timestamp" && <small>采集 {fmt(metric.last_valid_at)}</small>}
+  </div>;
+}
+
+export default function LiveReadings({ rows, reload }) {
+  const hosted = useContext(RuntimeMode) === "hosted";
+  const [params, setParams] = useSearchParams();
+  const [request, setRequest] = useState(null);
+  const sensor = params.get("sensor_id") || "";
+  const selected = rows.find(r => r.id === sensor);
+  const active = sensor ? rows.filter(r => r.id === sensor) : rows;
+  const options = new Map(active.flatMap(r => r.metrics.map(m => [keyOf(m), m])));
+  const code = params.get("measurement_code"), unit = params.get("unit");
+  const chosen = code ? JSON.stringify([code, unit]) : "";
+  const matches = m => !chosen || keyOf(m) === chosen;
+  const hasValue = row => row.metrics.some(m => matches(m) && (m.preview || m.latest_value != null));
+  const visible = active.filter(row => !chosen || row.metrics.some(matches))
+    .sort((a, b) => Number(hasValue(b)) - Number(hasValue(a)));
+  const flow = hosted && rows.find(r => r.flow)?.flow;
+  const direct = hosted && selected?.flow;
+  const busy = request?.busy;
+  const scope = JSON.stringify([sensor, chosen]);
+  const feedback = request?.scope === scope ? request : null;
+  function change(id, key) {
+    const [measurement_code, unit] = key ? JSON.parse(key) : [];
+    setRequest(null);
+    setParams(query({ sensor_id: id, measurement_code, unit }), { replace: true });
+  }
+  async function read(event) {
+    event.preventDefault();
+    if (busy) return;
+    if (!direct) return reload();
+    setRequest({ scope, busy: true });
+    try {
+      const result = await post("/instruments/" + encodeURIComponent(sensor) + "/read",
+        { measurement_code: code || "flow_rate" });
+      setRequest({ scope, result });
+      reload();
+    } catch (e) { setRequest({ scope, error: e.message }); }
+  }
+  if (!rows.length) return null;
+  const returned = feedback?.result && visible[0]?.metrics.some(m =>
+    (!chosen || keyOf(m) === chosen) && (m.preview?.raw_id ?? m.latest_valid_raw_id) === feedback.result.raw_id);
+  return <Panel title={<><Activity size={18} /> 仪器读数 <span className="live-count">{visible.length} / {rows.length} 台</span></>}
+    extra={flow && <Link to="/settings?group=flow">{flow.interval_minutes
+      ? "流量计每 " + flow.interval_minutes + " 分钟采集" : "设置定时采集"} →</Link>}>
+    <form className="filters live-filters" onSubmit={read}>
+      <label>仪器
+        <select aria-label="选择仪器" disabled={busy} value={sensor} onChange={e => {
+          const row = rows.find(r => r.id === e.target.value);
+          const match = row?.metrics.find(m => keyOf(m) === chosen);
+          const first = row?.metrics.find(m => m.measurement_code === "flow_rate");
+          change(e.target.value, match || first ? keyOf(match || first) : "");
+        }}>
+          <option value="">全部仪器</option>
+          {rows.map(r => <option key={r.id} value={r.id}>{instrument(r)}</option>)}
+        </select>
+      </label>
+      <label>指标及单位
+        <select aria-label="选择指标" disabled={busy} value={chosen} onChange={e => change(sensor, e.target.value)}>
+          <option value="">全部指标</option>
+          {[...options].map(([key,m]) => <option key={key} value={key}>{title(m)} ({m.unit})</option>)}
+        </select>
+      </label>
+      <button className="primary" disabled={busy || !visible.length}>{busy ? "正在读表…" : direct ? "查询" : "刷新列表"}</button>
+      {(sensor || chosen) && <button type="button" disabled={busy} onClick={() => change("", "")}>查看全部</button>}
+    </form>
+    <div className="live-note" role="status">
+      {feedback?.error ? <span role="alert" className="error">{feedback.error}。本次没有取得新读数。</span>
+        : feedback?.busy ? "正在等仪表回复，已有数值为上次读数。"
+        : returned ? "已收到本次查询的仪表回复。"
+        : direct ? "点击查询立即读这台表，无需等到下一轮定时采集。"
+        : flow ? "选择一台流量计和指标，即可查询当前读数。" : "显示各仪器最近收到的读数。"}
+    </div>
+    {!visible.length && <p>没有匹配的仪器或指标，请查看全部。</p>}
+    <div className="live-rows">
+      {visible.map(row => {
+        const Icon = icons[row.type] || Activity;
+        return <article key={row.id} className="live-row" aria-label={row.id}>
+          <div className="live-id">
+            <span className={"metric-icon " + row.type}><Icon size={20} /></span>
+            <div><Link to={"/devices/" + encodeURIComponent(row.id)}>{instrument(row)}</Link>
+              <small>{row.flow ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
+              {row.data_status === "invalid_data" && <Status value="invalid_data" />}
+            </div>
+          </div>
+          <div className="live-values">
+            {row.metrics.filter(matches).map(m =>
+              <Reading key={keyOf(m)} metric={m} previous={feedback?.busy || feedback?.error || row.data_status === "invalid_data"} />)}
+            {!row.metrics.length && <small>尚无指标定义或读数</small>}
+          </div>
+          {!sensor && <button className="link" type="button" aria-label={"选择 " + row.id}
+            onClick={() => change(row.id, chosen)}>选择 →</button>}
+        </article>;
+      })}
+    </div>
+    {visible.some(r => r.metrics.some(m => m.preview)) &&
+      <p className="live-foot">待核实读数仅供现场比对，暂不计入统计。时间为服务器接收时间。</p>}
+  </Panel>;
+}

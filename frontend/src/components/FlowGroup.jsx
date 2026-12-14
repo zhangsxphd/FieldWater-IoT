@@ -55,35 +55,44 @@ function GroupPassword() {
 
 export default function FlowGroup() {
   const data = useData("/mqtt/groups/flow");
-  const [confirm, setConfirm] = useState(false);
+  const [minutes, setMinutes] = useState(null);
+  const [saved, setSaved] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [expanded, setExpanded] = useState(new URLSearchParams(location.search).get("group") === "flow");
   const current = data.data;
-  async function toggle() {
+  async function update(enabled) {
     setBusy(true);
     setError("");
     try {
-      await post("/mqtt/groups/flow/polling", { confirm: "flow", enabled: !current.enabled });
-      setConfirm(false);
+      const result = await post("/mqtt/groups/flow/polling", { confirm: "flow", enabled,
+        interval_minutes: enabled ? Number(minutes ?? current.interval_minutes) : current.interval_minutes });
+      setMinutes(null);
+      setSaved(result.enabled ? "已保存，每 " + result.interval_minutes + " 分钟自动采集一次。" : "已暂停定时采集，仍可单次查询。");
       data.reload();
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
   return <Panel title="流量计总组" extra={<Link to="/devices?add=1">添加仪器 →</Link>}>
     <div className="instrument-setup">
-      {current && <div className="instrument-actions">
-        <strong>已授权 {current.registered} 台</strong>
-        <span>每 60 秒只读采集 · {current.enabled ? "已开启" : "未开启"}</span>
-        <button disabled={busy} onClick={() => current.enabled ? toggle() : setConfirm(true)}>
-          {current.enabled ? "暂停采集" : "开启只读采集"}
-        </button>
-      </div>}
-      {confirm && current && !current.enabled && <div className="flow-confirm">
-        <p>确认组内设备均为一台 DTU 连接一台同协议流量计，已完成归组、串口和站号核对。开启后，系统将自动轮询本组现有及以后登记的仪器。</p>
-        <button disabled={busy} className="primary" onClick={toggle}>确认开启全组只读采集</button>{" "}
-        <button disabled={busy} onClick={() => setConfirm(false)}>取消</button>
-      </div>}
+      {current && <>
+        <div className="instrument-actions">
+          <strong>已授权 {current.registered} 台</strong>
+          <span>{current.enabled ? "每 " + current.interval_minutes + " 分钟采集一次" : "仅手动查询"}</span>
+          <Link to="/monitor">查看读数 →</Link>
+        </div>
+        <form className="filters" onSubmit={e => { e.preventDefault(); update(true); }}>
+          <label>采集间隔（分钟）
+            <input type="number" min="1" max="1440" step="1" required disabled={busy}
+              value={minutes ?? current.interval_minutes}
+              onChange={e => { setMinutes(e.target.value); setSaved(""); setError(""); }} />
+          </label>
+          <button disabled={busy} className="primary">保存定时采集</button>
+          {current.enabled && <button type="button" disabled={busy} onClick={() => update(false)}>暂停定时采集</button>}
+        </form>
+        <p className="note">保存后，本组现在和以后登记的流量计都按此间隔自动读数。单次查询不影响定时采集。</p>
+        {saved && !error && <p role="status" className="success">{saved}</p>}
+      </>}
       {(error || data.error) && <p className="error" role="alert">{error || data.error}</p>}
       <p>设备已在银尔达归组后，只需登记仪器编号和 IMEI。雨量计等其他设备使用独立分组。</p>
       <details open={expanded} className="more-info flow-connection" onToggle={e => setExpanded(e.currentTarget.open)}>
@@ -101,7 +110,7 @@ export default function FlowGroup() {
           <GroupPassword />
           <p>通道 1 绑定 RS485，MQTT 3.1.1，心跳 60 秒，订阅与发布 QoS 1。离线自动销毁，不保留，不发注册包，不设遗嘱。有证书加密，TLS 1.2 强制校验。</p>
           <p>仪表站号 1，串口 9600、8N1，打包超时 80 毫秒，EN 延迟 0。保持透传，关闭自动轮询，不使用 Lua 任务或 config 订阅。</p>
-          <p className="note">只读查询瞬时流量和正向累计量。联调读数在接收诊断中查看，现场核实前不计入统计。</p>
+          <p className="note">只读查询瞬时流量和正向累计量。读数显示在首页和实时监测中，现场核实前不计入统计。</p>
         </>}
       </details>
     </div>

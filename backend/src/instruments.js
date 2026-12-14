@@ -41,6 +41,31 @@ function addInstrument(db, body, hosted) {
   return { id: sid, gateway_id: gid, name, template: flow ? "flow-01" : null };
 }
 
+function flowSettings(db) {
+  const row = db.prepare("SELECT enabled,interval_minutes FROM flow_group_settings WHERE id=1").get();
+  return {
+    enabled: Boolean(row.enabled), interval_minutes: row.interval_minutes,
+    registered: db.prepare("SELECT COUNT(*) FROM mqtt_enrollments WHERE group_code='flow' AND state IN ('issued','existing')").pluck().get(),
+  };
+}
+
+export function saveFlowSchedule(db, body, source) {
+  if (typeof body?.enabled !== "boolean" || body?.confirm !== "flow" ||
+      Object.keys(body).some(k => !["enabled","confirm","interval_minutes"].includes(k))) fail("请确认流量计总组的定时采集设置");
+  const minutes = body.interval_minutes;
+  if (minutes !== undefined && (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440))
+    fail("采集间隔应为 1 至 1440 的整数分钟");
+  return db.transaction(() => {
+    const before = flowSettings(db);
+    db.prepare("UPDATE flow_group_settings SET enabled=?,interval_minutes=? WHERE id=1")
+      .run(Number(body.enabled), minutes ?? before.interval_minutes);
+    const after = flowSettings(db);
+    recordAudit(db, { action: "update", entityType: "mqtt_group", entityId: "flow",
+      before, after, source, actor: "field_admin" });
+    return after;
+  }).immediate();
+}
+
 export function registerInstruments(app, db, { publicOrigin, enroll, readFlowPassword }) {
   const hosted = Boolean(publicOrigin && enroll);
   const busy = new Set();
@@ -48,23 +73,23 @@ export function registerInstruments(app, db, { publicOrigin, enroll, readFlowPas
     if (publicOrigin && req.headers.origin !== publicOrigin) fail("请在本站登录后操作", 403);
   }
   if (hosted && readFlowPassword) {
-    const settings = () => ({
-      enabled: Boolean(db.prepare("SELECT enabled FROM flow_group_settings WHERE id=1").pluck().get()),
-      registered: db.prepare("SELECT COUNT(*) FROM mqtt_enrollments WHERE group_code='flow' AND state IN ('issued','existing')").pluck().get(),
+    app.get("/api/mqtt/groups/flow", async () => flowSettings(db));
+    app.post("/api/instruments/:id/read", async (req, reply) => {
+      sameOrigin(req);
+      const sid = id(req.params.id);
+      if (!["flow_rate","forward_volume"].includes(req.body?.measurement_code) ||
+          Object.keys(req.body).length !== 1) fail("请选择瞬时流量或正向累计量");
+      if (!app.readFlowNow) fail("读表服务暂不可用", 409);
+      const result = await app.readFlowNow(sid);
+      const requested = db.prepare("SELECT value_quality FROM telemetry_measurements WHERE raw_id=? AND sensor_id=? AND measurement_code=?")
+        .get(result.raw_id, sid, req.body.measurement_code);
+      if (!requested || !["valid", "unverified"].includes(requested.value_quality))
+        fail("本次指标无效，请查看接收诊断", 422);
+      return reply.header("Cache-Control", "no-store").send(result);
     });
-    app.get("/api/mqtt/groups/flow", async () => settings());
     app.post("/api/mqtt/groups/flow/polling", async req => {
       sameOrigin(req);
-      if (typeof req.body?.enabled !== "boolean" || req.body?.confirm !== "flow" ||
-          Object.keys(req.body).some(k => !["enabled","confirm"].includes(k))) fail("请确认流量计总组的只读采集设置");
-      return db.transaction(() => {
-        const before = settings();
-        db.prepare("UPDATE flow_group_settings SET enabled=? WHERE id=1").run(Number(req.body.enabled));
-        const after = settings();
-        recordAudit(db, { action: "update", entityType: "mqtt_group", entityId: "flow",
-          before, after, source: "POST /api/mqtt/groups/flow/polling" });
-        return after;
-      }).immediate();
+      return saveFlowSchedule(db, req.body, "POST /api/mqtt/groups/flow/polling");
     });
     app.post("/api/mqtt/groups/flow/password", async (req, reply) => {
       sameOrigin(req);

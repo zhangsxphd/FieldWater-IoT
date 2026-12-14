@@ -24,6 +24,7 @@ if (process.env.FIELDWATER_MQTT_PASSWORD_FILE) {
     caFile: process.env.FIELDWATER_MQTT_CA_FILE,
   }, app.log);
   app.mqtt = subscriber.state;
+  app.readFlowNow = subscriber.readFlowNow;
 }
 const alarmTimer = setInterval(() => {
   try { evaluateAlarms(db); } catch (error) { app.log.error(error, "Local alarm evaluation failed"); }

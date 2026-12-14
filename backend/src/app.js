@@ -40,6 +40,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
+  app.decorate("readFlowNow", null);
   app.setErrorHandler((error, req, reply) => {
     if (
       error.code === "SQLITE_CONSTRAINT_PRIMARYKEY" ||
@@ -192,6 +193,10 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     reply.header("Cache-Control", "no-store");
     return { ...readOverview(req.query.experiment_id), amap_enabled: Boolean(amap) };
   });
+  app.get("/api/dashboard/readings", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    return sensors(db, now(), { readings: true });
+  });
   app.get("/api/dashboard/summary", async () => {
     const gs = gateways(db, now()),
       ss = sensors(db, now());
@@ -212,6 +217,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
         "fresh",
         "stale",
         "invalid_data",
+        "unverified",
         "freshness_unconfigured",
       ]),
       last_received_at: db

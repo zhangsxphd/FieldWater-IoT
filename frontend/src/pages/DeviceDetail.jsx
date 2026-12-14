@@ -86,11 +86,11 @@ export default function DeviceDetail() {
                         <Status value={m.data_status} />
                       </div>
                       <div className="indicator-value">
-                        {m.latest_value ?? "—"}
+                        {m.preview?.value ?? m.latest_value ?? "—"}
                         <span>{m.unit}</span>
                       </div>
                       <p>
-                        {m.latest_value == null
+                        {m.preview ? "待现场核实，暂不计入统计" : m.latest_value == null
                           ? "暂无有效测量"
                           : "最近有效值；状态异常时不代表当前实测值"}
                       </p>
@@ -98,10 +98,10 @@ export default function DeviceDetail() {
                         <dt>指标语义</dt>
                         <dd>{semanticsLabels[m.semantics] || "待核实"}</dd>
                         <dt>数据时间</dt>
-                        <dd>{fmt(m.last_valid_at)}</dd>
+                        <dd>{fmt(m.preview?.received_at ?? m.last_valid_at)}</dd>
                         <dt>时效依据</dt>
                         <dd>
-                          {m.time_basis === "device_timestamp"
+                          {m.preview ? "服务器接收时间" : m.time_basis === "device_timestamp"
                             ? "设备采集时间"
                             : m.time_basis === "received_at"
                               ? "接收时间（设备时间缺失）"

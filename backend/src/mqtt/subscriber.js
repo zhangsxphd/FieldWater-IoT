@@ -57,5 +57,6 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     }
     done();
   };
-  return { state, close: () => { clearInterval(timer); flow.disconnect(); return client.endAsync(true); } };
+  return { state, readFlowNow: flow.readNow,
+    close: () => { clearInterval(timer); flow.disconnect(); return client.endAsync(true); } };
 }
