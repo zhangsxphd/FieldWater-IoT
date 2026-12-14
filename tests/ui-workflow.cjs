@@ -143,6 +143,8 @@ const root = resolve(__dirname, "..");
     await page
       .getByText("档案版本已保存，历史解析结果保持不变。", { exact: true })
       .waitFor();
+    // The save notice precedes the asynchronous device detail refresh.
+    await page.locator(".indicator").getByText("test_total", { exact: true }).waitFor();
     assert.equal(await page.locator(".indicator").count(), 2);
     const profiles = await (
       await fetch(base + "/api/devices/qa-sensor-a/profiles")
