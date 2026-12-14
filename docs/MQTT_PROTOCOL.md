@@ -1,22 +1,23 @@
 # FieldWater MQTT 接入
 
-设计参考 LanSenseCloud 的 `ops/mqtt-water/lansense-bridge.js`、`lansense-adapter.js` 和纯水位任务。FieldWater 使用独立的 Mosquitto 实例、账号、Topic、SQLite 与订阅进程。只接收数据，不下发控制、重启或配置。现有 LanSense 设备继续连接原服务，不能直接转用其凭据。
+设计参考 LanSenseCloud 的 `ops/mqtt-water/lansense-bridge.js`、`lansense-adapter.js` 和纯水位任务。FieldWater 使用独立的 Mosquitto 实例、账号、Topic、SQLite 与订阅进程。经管理员开启的流量计总组仅发送固定只读查询。其余设备保持接收模式。现有 LanSense 设备继续连接原服务，不能直接转用其凭据。
 
 ## 登记顺序
 
 1. 在“设备管理 → 添加仪器”提交仪器编号和 IMEI，即可匹配或新建 MQTT 网关。网关编号为设备登录名。手动接入也可以选择已有网关。
-2. [银尔达电磁流量计单表模板](FLOW_ONBOARDING.md)自动建立只读联调档案并在正式站点申请账号。其他仪器请按实际资料在仪器详情建立协议档案，明确代码、单位、语义和必需指标，管理员核对后为网关开户。
-3. 设备使用 MQTT 3.1.1、TLS、独立密码和 QoS 1。订阅端使用持久会话，每次连接核对 SUBACK。Broker 禁用 retain，使用用户名覆盖客户端 ID，ACL 只允许设备向自己的三个主题写入。不得发送真实密码到诊断接口。
+2. [银尔达电磁流量计总组](FLOW_ONBOARDING.md)自动建立只读联调档案并在正式站点申请账号。其他仪器请按实际资料在仪器详情建立协议档案，明确代码、单位、语义和必需指标，管理员核对后为网关开户。
+3. 设备使用 MQTT 3.1.1、TLS 和上行 QoS 1。流量计按 IMEI 使用独立用户名和同一组密码，其他类型独立配置。订阅端使用持久会话，每次连接核对 SUBACK。Broker 禁用 retain，使用用户名覆盖客户端 ID，ACL 按 IMEI 限制权限，新开通的总组仪器仅写自己的 up 并读自己的 down。不得发送真实密码到诊断接口。
 4. 通过“接收诊断”核对原文、主题、消息编号、质量和解析版本。判断网关通信与仪器数据时效需分别设置超时。设备未连接时不会生成在线记录。
 
 ## 主题与格式
 
-前缀为 `fieldwater/v1/gateways/{gateway_id}/`。最大 MQTT 包为 16 KiB，包含协议开销。所有数据使用原始 UTF-8 JSON，遗嘱可用纯文本 `offline`。
+前缀为 `fieldwater/v1/gateways/{gateway_id}/`。最大 MQTT 包为 16 KiB，包含协议开销。流量计总组使用二进制 RTU 帧。其余数据使用原始 UTF-8 JSON，遗嘱可用纯文本 `offline`。
 
 | 后缀 | 说明 |
 |---|---|
 | `telemetry` | 通用仪器归一化数据，解析器版本 `fieldwater-json-v1` |
-| `up` | 单独启用的 LanSenseCloud 纯水位任务格式 |
+| `up` | 按已登记的总组关系接收流量计 RTU 回复，其他网关沿用纯水位 JSON 任务 |
+| `down` | 仅流量计总组的只读查询，非保留，瞬时发送 QoS 0，离线不排队 |
 | `status` | 新鲜心跳、上线状态、异常断线遗嘱 |
 
 通用报文必须包含 `protocol_version="1.0"`、与主题一致的 `gateway_id`、已登记的 `sensor_id` 和 `sensor_type`、`source="device"`、`test_mode=false`、`profile_version`、网关内唯一的字符串 `message_id`、非负安全整数 `sequence`。可选 `device_timestamp` 必须为带时区的 ISO 时间，缺失时采集时间保持为空，按接收时间可查，不推定试验归属。`payload.measurements` 为 1–64 项，字段为 `measurement_code`、`unit`、有限数字 `value` 和 `value_quality`。网关适配器负责依据实机资料判定有效性。仅 `valid` 可进入有效测量，缺失或不明的质量为未核实。平台检查当前档案、单位、必需项、重复项和时间。仪器应使用各自经验证的转换，不在平台猜测寄存器或倍率。
@@ -38,3 +39,7 @@
 ## 电磁流量计联调
 
 在 telemetry 上增加明确选用的 [D100L1 只读任务](FLOW_ONBOARDING.md)，要求档案和任务都指定 `fieldwater-flow-rtu-v1`。仅接收包含两组原始请求与回复的任务封装，不接收无请求上下文的裸帧作为流量测量。解析结果供接收诊断使用，不进入正常统计。原有通用 JSON 和纯水位任务保持独立。
+
+## 流量计透传
+
+[总组接入](FLOW_ONBOARDING.md)采用固定的站号和两个只读请求。服务每次恢复订阅后等待 8 秒，再向已登记成员发送查询。每台表同时最多一个在途请求，8 秒超时。第一帧校验成功后保留至少 1.5 秒静默期再查正向累计量。掉线、超时、DUP、保留、无匹配请求或额外回复均中止本轮。功能码 03 回复没有事务号和寄存器地址，不能完全排除未标记且恰在下一请求窗口内到达的旧回复。因此只允许独占串口，数据仅供联调，不作为已核实的测量。无原始采集时间时不得将接收时间写成设备时间。

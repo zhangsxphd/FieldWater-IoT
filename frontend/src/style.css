@@ -1305,3 +1305,7 @@ summary {
 @media (max-width: 650px) {
   .form-grid.instrument-form, .setup-value { grid-template-columns: minmax(0, 1fr); }
 }
+.flow-confirm { background: #f3f8f5; padding: 12px 16px; margin-top: 12px; border-radius: 8px; }
+.flow-confirm p { margin-top: 0; }
+.instrument-setup .setup-value code { background: transparent; padding: 0; }
+.instrument-setup .flow-connection p { line-height: 1.65; }

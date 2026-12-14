@@ -14,6 +14,7 @@ const db = openDatabase(
 );
 const app = buildApp(db, {
   developmentUi: !publicOrigin, publicOrigin, login, amap: readAmapConfig(),
+  readFlowPassword: () => readFileSync("/srv/field/shared/private/flow-group", "utf8").trim(),
   enroll: publicOrigin && process.env.FIELDWATER_MQTT_PASSWORD_FILE ? enrollGateway : undefined,
 });
 let subscriber;

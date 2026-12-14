@@ -2,3 +2,4 @@ user field_bridge
 topic read fieldwater/v1/gateways/+/telemetry
 topic read fieldwater/v1/gateways/+/up
 topic read fieldwater/v1/gateways/+/status
+topic write fieldwater/v1/gateways/+/down

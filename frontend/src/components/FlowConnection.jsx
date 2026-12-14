@@ -18,6 +18,15 @@ export default function FlowConnection({ sensor, reload }) {
   const gateway = sensor.gateway_id;
   const ready = sensor.gateway?.transport === "MQTT" && /^\d{15}$/.test(gateway);
   const active = sensor.profiles[0];
+  if (sensor.mqtt_group === "flow") return <Panel title="流量计总组">
+    <MqttAccount key={sensor.id} id={sensor.id} state={sensor.mqtt_setup} />
+    <p>银尔达 D100L1 · RS485 透传 · 站号 1 · 瞬时流量与正向累计量</p>
+    <p className="note">只读联调数据待现场核实，暂不计入统计。</p>
+    <div className="instrument-actions">
+      <Link to="/settings?group=flow">查看流量计总组 →</Link>
+      <Link to={"/diagnostics?gateway_id=" + encodeURIComponent(gateway)}>接收诊断 →</Link>
+    </div>
+  </Panel>;
   async function save(e) {
     e.preventDefault();
     const evidence = new FormData(e.currentTarget).get("evidence").trim();
@@ -58,7 +67,7 @@ export default function FlowConnection({ sensor, reload }) {
           <button disabled={busy}>建立只读联调档案</button>
           {error && <p role="alert" className="error">{error}</p>}
         </form>}
-      {ready && active && <div className="instrument-setup"><MqttAccount key={sensor.id} id={sensor.id} state={sensor.mqtt_setup} /></div>}
+      {ready && active && <p>手动接入的设备由管理员单独开户。</p>}
       <p>检查 8885 入站和任务兼容性。网站密码不能用于设备。单击下方链接查看原文和解码结果。</p>
       <Link to={"/diagnostics?gateway_id=" + encodeURIComponent(gateway)}>查看该网关接收诊断 →</Link>
     </details>

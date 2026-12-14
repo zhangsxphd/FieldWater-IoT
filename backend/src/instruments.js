@@ -36,40 +36,65 @@ function addInstrument(db, body, hosted) {
   audit("sensor", db.prepare("SELECT * FROM sensors WHERE id=?").get(sid));
   if (flow) {
     audit("protocol_profile", createProfile(db, sid, flowTemplate()));
-    if (hosted) db.prepare("INSERT INTO mqtt_enrollments VALUES (?,?,'pending')").run(gid, sid);
+    if (hosted) db.prepare("INSERT INTO mqtt_enrollments(gateway_id,sensor_id,state,group_code) VALUES (?,?,'pending','flow')").run(gid, sid);
   }
   return { id: sid, gateway_id: gid, name, template: flow ? "flow-01" : null };
 }
 
-export function registerInstruments(app, db, { publicOrigin, enroll }) {
+export function registerInstruments(app, db, { publicOrigin, enroll, readFlowPassword }) {
   const hosted = Boolean(publicOrigin && enroll);
   const busy = new Set();
   function sameOrigin(req) {
     if (publicOrigin && req.headers.origin !== publicOrigin) fail("请在本站登录后操作", 403);
   }
+  if (hosted && readFlowPassword) {
+    const settings = () => ({
+      enabled: Boolean(db.prepare("SELECT enabled FROM flow_group_settings WHERE id=1").pluck().get()),
+      registered: db.prepare("SELECT COUNT(*) FROM mqtt_enrollments WHERE group_code='flow' AND state IN ('issued','existing')").pluck().get(),
+    });
+    app.get("/api/mqtt/groups/flow", async () => settings());
+    app.post("/api/mqtt/groups/flow/polling", async req => {
+      sameOrigin(req);
+      if (typeof req.body?.enabled !== "boolean" || req.body?.confirm !== "flow" ||
+          Object.keys(req.body).some(k => !["enabled","confirm"].includes(k))) fail("请确认流量计总组的只读采集设置");
+      return db.transaction(() => {
+        const before = settings();
+        db.prepare("UPDATE flow_group_settings SET enabled=? WHERE id=1").run(Number(req.body.enabled));
+        const after = settings();
+        recordAudit(db, { action: "update", entityType: "mqtt_group", entityId: "flow",
+          before, after, source: "POST /api/mqtt/groups/flow/polling" });
+        return after;
+      }).immediate();
+    });
+    app.post("/api/mqtt/groups/flow/password", async (req, reply) => {
+      sameOrigin(req);
+      if (req.body?.confirm !== "flow") fail("请在流量计总组中确认查看");
+      const password = readFlowPassword();
+      if (!/^[0-9a-f]{48}$/.test(password)) fail("组密码尚未就绪", 503);
+      recordAudit(db, { action: "view", entityType: "mqtt_group", entityId: "flow",
+        source: "POST /api/mqtt/groups/flow/password" });
+      return reply.header("Cache-Control", "no-store").send({ password });
+    });
+  }
   // External issuance cannot be rolled back with SQLite. Keep the instrument on failure.
-  // Never store the returned password or rotate an existing identity on retries.
+  // The worker returns status only. Registration never handles the group secret.
   async function issue(sid) {
     const row = db.prepare("SELECT * FROM mqtt_enrollments WHERE sensor_id=?").get(sid);
-    if (!hosted || !row) fail("没有待签发的账号", 404);
+    if (!hosted || row?.group_code !== "flow") fail("没有待签发的账号", 404);
     if (busy.has(sid) || !["failed", "pending"].includes(row.state)) fail("正在签发或账号已存在，请勿重复操作", 409);
     busy.add(sid);
     try {
-      let password, state;
+      let state;
       try {
         const result = await enroll(row.gateway_id);
-        if (result === "existing") state = "existing";
-        else if (typeof result === "string" && /^[a-f0-9]{48}$/.test(result)) {
-          state = "issued";
-          password = result;
-        } else state = "failed";
+        state = ["issued", "existing"].includes(result) ? result : "failed";
       } catch { state = "failed"; }
       db.transaction(() => {
         db.prepare("UPDATE mqtt_enrollments SET state=? WHERE sensor_id=?").run(state, sid);
         recordAudit(db, { action: "update", entityType: "mqtt_enrollment", entityId: row.gateway_id,
           before: row, after: { ...row, state }, source: "FieldWater MQTT" });
       }).immediate();
-      return { state, password };
+      return { state, group: "flow" };
     } finally { busy.delete(sid); }
   }
   app.post("/api/instruments", async (req, reply) => {

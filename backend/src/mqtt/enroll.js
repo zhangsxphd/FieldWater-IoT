@@ -19,7 +19,7 @@ export function enrollGateway(imei, socketPath = "/run/field-enroll.sock") {
       if (data.length > 64) fail();
     });
     socket.on("end", () => {
-      if (!/^(existing|[a-f0-9]{48})\n$/.test(data)) return fail();
+      if (!/^(existing|issued)\n$/.test(data)) return fail();
       resolve(data.trim());
     });
   });

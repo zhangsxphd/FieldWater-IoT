@@ -148,3 +148,9 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 由操作员提交 `POST /api/instruments`，包含 `id`、`imei`、`type`、可选 `name` 与 `template`。事务内创建或匹配未绑定的 MQTT 网关，添加仪器、可选档案和审计。重复编号、共享网关及通信方式不匹配均拒绝，未登记设备的上报不会创建记录。
 
 正式站点选用 `flow-01` 时，`mqtt_enrollments` 以网关编号为主键、仪器编号为唯一外键。状态取 `pending`、`issued`、`existing` 或 `failed`。事务提交后再申请账号。仅待处理或失败记录允许 `POST /api/instruments/:id/enroll` 重试。详情只返回 `mqtt_setup` 状态，密码不进入数据库和审计。签发成功不产生通信记录、测量或公开铭牌。
+
+### 迁移 11 · 流量计总组
+
+`mqtt_enrollments.group_code` 的 `flow` 标识使用总组，空值保留原独立开户方式。迁移不会推断旧账号的密码相同。旧账号经核对后单独纳入并保留审计。组密码不入库。只有总组内唯一绑定、已开通、当前档案匹配的电磁流量计参加轮询。开关保存在 `flow_group_settings` 的单行记录，初始为关闭。
+
+`telemetry_raw.flow_request` 保存匹配的查询字节（十六进制）。第二次回复的 `flow_first_raw_id` 指向同一轮第一条原文。两条回复各自保留接收时间，双指标作为一批关联到第二条原文。超时、重启、断线及协议错误保留原因，不写入半批数据。

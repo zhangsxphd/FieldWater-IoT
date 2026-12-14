@@ -36,6 +36,7 @@ export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now
       gateway: gateways(db, now()).find(g => g.id === sensor.gateway_id),
       profiles: listProfiles(db, sensor.id),
       mqtt_setup: db.prepare('SELECT state FROM mqtt_enrollments WHERE sensor_id=?').get(sensor.id)?.state ?? null,
+      mqtt_group: db.prepare('SELECT group_code FROM mqtt_enrollments WHERE sensor_id=?').get(sensor.id)?.group_code ?? null,
       installations: listInstallations(db, { sensor_id: sensor.id }),
       recent_raw: rawRecords(db, { sensor_id: sensor.id, limit: 10 }),
       recent_events: events(db, { gateway_id: sensor.gateway_id, limit: 10 }),

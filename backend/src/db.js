@@ -122,6 +122,15 @@ const migrations = [
       state TEXT NOT NULL CHECK(state IN ('pending','issued','existing','failed'))
     );
   `),
+  (db) => db.exec(`
+    ALTER TABLE mqtt_enrollments ADD COLUMN group_code TEXT CHECK(group_code IN ('flow'));
+    CREATE TABLE flow_group_settings (
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
+    );
+    INSERT INTO flow_group_settings VALUES (1,0);
+    ALTER TABLE telemetry_raw ADD COLUMN flow_request TEXT;
+    ALTER TABLE telemetry_raw ADD COLUMN flow_first_raw_id INTEGER REFERENCES telemetry_raw(id);
+  `),
 ];
 
 export function openDatabase(file) {

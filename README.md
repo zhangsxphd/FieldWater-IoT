@@ -18,7 +18,7 @@
 
 ## 云端运行
 
-- 使用独立账号登录，进入“接收诊断”查看 MQTT 订阅、配置和最近报文。[银尔达 D100L1 单表模板](docs/FLOW_ONBOARDING.md)自动建立联调档案并申请独立 MQTT 账号。其他协议按实际资料建档，由管理员开户。通用解析器版本为 `fieldwater-json-v1`。已核准的纯水位任务可选择 `water_mqtt_candidate`。
+- 使用独立账号登录，进入“接收诊断”查看 MQTT 订阅、配置和最近报文。[银尔达 D100L1 流量计总组](docs/FLOW_ONBOARDING.md)自动建档，按 IMEI 分别授权，全组共用一套参数和组密码。其他协议按实际资料建档，由管理员开户。通用解析器版本为 `fieldwater-json-v1`。已核准的纯水位任务可选择 `water_mqtt_candidate`。
 - 服务器目录为 `/srv/field`。Nginx 提供 HTTPS，Fastify 仅绑定回环地址。独立 Mosquitto 使用 TLS、QoS 1、持久会话及按网关授权的 Topic。站点和设备使用各自的身份。部署与回退见[运行说明](infra/field/PROJECT.md)，主题、消息和验证边界见 [MQTT 协议](docs/MQTT_PROTOCOL.md)。
 - 运行集成测试需要 OpenSSL、mosquitto_passwd 和 Mosquitto。非 root 用户执行 `node backend/scripts/check-mqtt.mjs`，可用 `MOSQUITTO_BIN` 指定可执行文件。测试只在临时回环端口和内存 SQLite 上运行。
 
@@ -79,7 +79,7 @@ npm run test:e2e --prefix frontend
 - 已实现本地档案、版本化多指标接收内核、双时间口径查询、完整范围统计、试验安装履历、证据驱动告警、操作审计及安全备份恢复。
 - 公网模式要求 HTTPS 来源和独立登录校验文件。单管理员会话有效期 8 小时。生产服务启动时必须配置 `FIELDWATER_PUBLIC_ORIGIN` 和 `FIELDWATER_LOGIN_FILE`，缺失会拒绝启动。
 - 操作审计中的 `local_operator` 为通用操作员标记，无法区分共用同一账号的人员。
-- 雨量 CRC/请求上下文算法经过独立向量测试，厂家完整手册仍缺失。水位、流量寄存器与倍率不作推断；没有实机测试结论。
+- 雨量 CRC/请求上下文算法经过独立向量测试，厂家完整手册仍缺失。流量计只读依据见总组接入说明，本站真机接入待核实。
 - 不覆盖旧解析结果，不自动重解析，不实施控制命令、外部告警通知或云部署。
 
 ## 目录与文档

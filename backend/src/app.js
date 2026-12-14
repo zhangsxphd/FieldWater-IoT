@@ -36,7 +36,7 @@ function groupCount(rows, key, values) {
   };
 }
 
-export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, readFlowPassword, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
@@ -73,7 +73,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }
-  registerInstruments(app, db, { publicOrigin, enroll });
+  registerInstruments(app, db, { publicOrigin, enroll, readFlowPassword });
   registerPlates(app, db);
   registerAmap(app, amap);
   app.get("/api/mqtt/status", async () => ({
@@ -140,6 +140,8 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     if (!types.includes(b.type)) fail("传感器类型无效");
     if (!db.prepare("SELECT id FROM gateways WHERE id=?").get(gid))
       fail("请先登记网关");
+    if (db.prepare("SELECT 1 FROM mqtt_enrollments WHERE gateway_id=? AND group_code='flow'").get(gid))
+      fail("此 IMEI 属于流量计总组，已绑定一台仪器，不能共用", 409);
     db.transaction(() => {
       db.prepare(
         `INSERT INTO sensors (id,gateway_id,type,name,${sensorFields.join(",")},freshness_seconds) VALUES (?,?,?,?,?,?,?,?,?,?)`,

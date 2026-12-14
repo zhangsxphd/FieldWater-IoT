@@ -24,10 +24,10 @@ export default function MqttStatus() {
               <summary>查看网关上行主题</summary>
               {configured.map(g => <div key={g.id}>
                 <Link to={"/devices?tab=sensors&gateway_id=" + encodeURIComponent(g.id)}>{g.name} →</Link>
-                {["telemetry", "status", "up"].map(suffix =>
+                {(g.mqtt_group === "flow" ? ["up", "down"] : ["telemetry", "status", "up"]).map(suffix =>
                   <code key={suffix}>fieldwater/v1/gateways/{g.id}/{suffix}</code>)}
               </div>)}
-              <p>telemetry 用于通用 JSON，status 用于心跳和遗嘱，up 仅用于已核准的纯水位任务。设备需单独开通 Broker 凭据。</p>
+              <p>流量计总组使用 up 返回仪表原文，down 仅接收只读查询。其他设备沿用各自档案。</p>
             </details>
           ) : <p className="form-note"><Link to="/devices?tab=gateways">管理网关 →</Link></p>}</State>
         </>

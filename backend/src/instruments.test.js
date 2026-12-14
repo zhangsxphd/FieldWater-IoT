@@ -9,11 +9,11 @@ const origin = "https://field.test";
 const meter = { id: "TEST-FM", imei: "012345678901234", type: "electromagnetic_flow", template: "flow-01" };
 const retry = "/api/instruments/TEST-FM/enroll";
 
-async function setup(t, enroll, hosted = true) {
+async function setup(t, enroll, hosted = true, readFlowPassword) {
   const db = openDatabase(":memory:");
   const password = randomBytes(24).toString("hex");
   const login = hosted ? await createLogin(password, "operator") : undefined;
-  const app = buildApp(db, { publicOrigin: hosted ? origin : undefined, login, logger: false, enroll });
+  const app = buildApp(db, { publicOrigin: hosted ? origin : undefined, login, logger: false, enroll, readFlowPassword });
   t.after(async () => { await app.close(); db.close(); });
   const headers = {};
   if (hosted) {
@@ -31,7 +31,7 @@ async function setup(t, enroll, hosted = true) {
 test("single meter registration requires explicit hosted login, origin and template, issues once without seeding telemetry", async t => {
   const secret = randomBytes(24).toString("hex");
   const calls = [];
-  const { db, post, detail } = await setup(t, async imei => { calls.push(imei); return secret; });
+  const { db, post, detail } = await setup(t, async imei => { calls.push(imei); return "issued"; }, true, () => secret);
   assert.equal((await post(meter, undefined, { cookie: "" })).statusCode, 401);
   for (const site of ["", "https://other.test"])
     assert.equal((await post(meter, undefined, { origin: site })).statusCode, 403);
@@ -42,7 +42,7 @@ test("single meter registration requires explicit hosted login, origin and templ
   assert.equal(response.statusCode, 201);
   assert.equal(response.headers["cache-control"], "no-store");
   assert.equal(response.json().mqtt.state, "issued");
-  assert.ok(response.json().mqtt.password === secret);
+  assert.deepEqual(response.json().mqtt, { state: "issued", group: "flow" });
   const result = await detail();
   assert.equal(result.gateway_id, meter.imei);
   assert.equal(result.gateway.transport, "MQTT");
@@ -62,6 +62,19 @@ test("single meter registration requires explicit hosted login, origin and templ
   assert.equal((await post({ ...meter, imei: "987654321012345" })).statusCode, 409);
   assert.equal(db.prepare("SELECT count(*) n FROM gateways").get().n, 1);
   assert.deepEqual(calls, [meter.imei]);
+  assert.equal(result.mqtt_group, "flow");
+  const base = "/api/mqtt/groups/flow/";
+  const confirm = { confirm: "flow" };
+  assert.equal((await post(confirm, base+"password", { cookie:"" })).statusCode, 401);
+  assert.equal((await post(confirm, base+"password", { origin:"" })).statusCode, 403);
+  const reveal = await post(confirm, base+"password");
+  assert.ok(reveal.json().password === secret);
+  assert.equal(reveal.headers["cache-control"], "no-store");
+  assert.ok(!db.serialize().includes(Buffer.from(secret)));
+  assert.equal((await post({ ...confirm, enabled:true, command:"other" }, base+"polling")).statusCode, 400);
+  assert.equal((await post({ ...confirm, enabled:true }, base+"polling")).json().enabled,true);
+  assert.equal((await post({ ...confirm, enabled:false }, base+"polling")).json().enabled,false);
+  assert.equal((await post({ id:"rain", type:"rainfall", gateway_id:meter.imei, name:"station" }, "/api/devices")).statusCode,409);
 });
 
 test("failure is retryable without exposing worker details, concurrent retry and repeated issuance are blocked", async t => {
@@ -74,13 +87,13 @@ test("failure is retryable without exposing worker details, concurrent retry and
   const created = await post();
   assert.equal(created.statusCode, 201);
   assert.doesNotMatch(created.body, /private error/);
-  assert.deepEqual(created.json().mqtt, { state: "failed" });
+  assert.deepEqual(created.json().mqtt, { state: "failed", group: "flow" });
   assert.equal((await detail()).mqtt_setup, "failed");
   const pending = post({}, retry).then(r => r.json());
   await started;
   assert.equal((await post({}, retry)).statusCode, 409);
   release("existing");
-  assert.deepEqual(await pending, { state: "existing" });
+  assert.deepEqual(await pending, { state: "existing", group: "flow" });
   assert.equal((await post({}, retry)).statusCode, 409);
   assert.equal((await detail()).mqtt_setup, "existing");
   assert.equal(attempts, 2);

@@ -3,7 +3,7 @@
 线上目录为 `/srv/field`。站点 https://field.lansensecloud.cn 使用独立 Nginx 虚拟主机、管理员登录和 HTTPS。程序仅在 127.0.0.1:3181 监听。站点账号读取独立登录文件中的 username 字段，旧文件缺少该字段时兼容 admin。登录会话为 8 小时，服务重启会清除会话。登录密码以 scrypt 校验值保存。登录接口由 Nginx 按来源限速。单管理员的操作记录只追溯账户，不能区分共享同一账户的操作者。
 
 - `releases/<commit>` 保存以 GitHub main 提交打包的后端和已构建静态页面。`current` 指向活动版本，`source` 指向对应源码。正式包不含本地演示入口、测试数据库和设备密码。
-- `shared/data` 为业务库，`shared/private` 为登录校验值、独立订阅密码及回环证书，`shared/broker` 为独立 Mosquitto 实例的 TLS、ACL 和持久会话。设备明文凭据仅保存在 root 私有目录 `shared/gateways`。
+- `shared/data` 为业务库，`shared/private` 为登录校验值、独立订阅密码及回环证书，`shared/broker` 为独立 Mosquitto 实例的 TLS、ACL 和持久会话。独立设备凭据在 root 私有目录 `shared/gateways`。流量计组使用独立文件 `shared/private/flow-group`。
 - `ops` 存放配置及运维命令。`logs` 存放站点访问与错误日志，使用系统日志轮转。服务日志由 `journalctl -u field -u field-mqtt` 查看。Nginx 配置文件为 `/etc/nginx/conf.d/field-http.conf` 和 `field-https.conf`。
 - 系统 Node.js 22、Mosquitto 2.0.23、Nginx 与 Certbot 提供运行环境。TLS 证书由本站的 HTTP-01 webroot 验证，续期钩子 `/etc/letsencrypt/renewal-hooks/deploy/field` 只处理本站证书。回环订阅端使用独立固定证书，轮换时同时更新订阅端信任文件并重启两个 field 服务。
 
@@ -29,8 +29,12 @@
 
 后续发布先按 BACKUP.md 验证独立备份。记录当前链接，将新链接原子切换到新 release 后重启 field。验证 HTTPS、未登录访问限制、登录和 MQTT 订阅。若失败，将 current 指回上个兼容版本并重启 field，数据库恢复只能写入新路径。应用更新无需重启其他项目。停用时只禁用 field、field-mqtt 和本站 Nginx 配置及证书钩子，保留独立业务库和备份。
 
-### 单表自动开户
+### 流量计总组自动开户
 
 正式站点开启 MQTT 时，使用本站独立的 systemd 套接字。先备份数据库、开户脚本和本站设备认证文件。确认 `shared/broker/devices.passwd` 和 `shared/broker/devices.acl` 已存在且属于 root:fieldbroker、权限 0640。准备 root 专用的 `/srv/field/shared/gateways` 目录，权限 0700。安装本目录下的 `enroll-gateway` 到 `/srv/field/ops/`，由 root 持有且仅 root 可写。安装 `field-enroll.socket`、`field-enroll@.service` 到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now field-enroll.socket`。API 用户无需 sudo 或访问认证文件。
 
-登录用户通过本站添加单表后，API 只向本机套接字提交 15 位 IMEI。工作进程降权查询登记状态与当前档案，串行签发新账号，仅重载 field-mqtt。重载命令失败时回退本次文件变更。密码经本次响应交付一次，服务器副本由 root 保管。若响应丢失，重试不会返回旧密码。管理员须核对身份后通过安全途径处理。站点回退时停用新套接字、恢复旧脚本并保留已签发的设备身份，勿用旧认证文件覆盖新开户记录。
+在全新站点生成本组专用的 24 字节随机密码，保存为一行 48 个小写十六进制字符，末尾换行。路径为 `/srv/field/shared/private/flow-group`，root:fieldwater 持有，权限 0640。不得覆盖现存文件。迁移已有单台本站设备时，先核对原账号、仪表和独立密码文件，再由管理员在服务器内沿用该密码，标记该条登记的 `group_code` 为 `flow` 并审计。多个独立旧密码不能直接合并。不得读取或复用其他项目凭据。
+
+登录用户在本站添加流量计后，API 只向本机套接字提交 IMEI。工作进程降权核对登记与档案，串行计算不同的加盐密码哈希，追加该 IMEI 的 up 写权限和 down 读权限，重载 field-mqtt。重载命令失败时回退本次文件变更。套接字仅返回状态，设备登记与详情不返回组密码。仅本站管理员在系统设置主动获取组密码时通过同源 POST 返回，记录审计，不缓存。可访问组密码的人员应视为本组受信管理员。
+
+更新本站专属 bridge.acl，让订阅进程能向 down 发送固定查询。首次启用前核对设备侧分组、证书、网络与串口。只读采集开关默认关闭，管理员在总组页面明确确认后才启动。回退前暂停采集，备份新旧认证文件，保留已有设备身份，勿用旧认证文件覆盖新开户记录。

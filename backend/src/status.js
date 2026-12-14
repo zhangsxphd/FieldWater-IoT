@@ -5,6 +5,7 @@ export function gateways(db, now = Date.now()) {
   const rows = db
     .prepare(
       `SELECT g.*,
+    (SELECT group_code FROM mqtt_enrollments e WHERE e.gateway_id=g.id) AS mqtt_group,
     (SELECT COUNT(*) FROM sensors s WHERE s.gateway_id=g.id) AS sensor_count,
     (SELECT MAX(e.occurred_at) FROM device_events e WHERE e.gateway_id=g.id AND e.event_type IN ('heartbeat','telemetry_received')) AS last_contact,
     (SELECT e.event_type FROM device_events e WHERE e.gateway_id=g.id AND e.event_type IN ('heartbeat','telemetry_received','communication_error') ORDER BY e.occurred_at DESC,e.id DESC LIMIT 1) AS last_event

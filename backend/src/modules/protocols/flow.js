@@ -8,6 +8,18 @@ const reads = [
   ["01030004000285ca", "forward_volume", "m³", "cumulative"],
 ];
 
+export const flowRequests = Object.freeze(reads.map(([request]) => request));
+
+export function decodeFlowFrame(frame) {
+  if (frame.length !== 9 || frame[0] !== 1 || frame[1] !== 3 || frame[2] !== 4)
+    throw Error("回复长度、站号、功能码或字节数错误");
+  if (crc16(frame.subarray(0, 7)) !== frame.readUInt16LE(7))
+    throw Error("回复 CRC 校验失败");
+  const value = frame.readFloatBE(3);
+  if (!Number.isFinite(value)) throw Error("非有限浮点数");
+  return value;
+}
+
 export function flowTemplate() {
   return {
     version: "flow-01", parser_version: flowParser, protocol_name: "Modbus RTU 03 / MQTT",
@@ -33,13 +45,7 @@ export function readFlow(body, profile) {
       throw Error(measurement_code + " 请求与站号、寄存器或顺序不符");
     if (typeof pair.response !== "string" || !/^[0-9a-f]{18}$/i.test(pair.response))
       throw Error(measurement_code + " 回复缺失或长度不符");
-    const frame = Buffer.from(pair.response, "hex");
-    if (frame[0] !== 1 || frame[1] !== 3 || frame[2] !== 4)
-      throw Error(measurement_code + " 站号、功能码或字节数错误");
-    if (crc16(frame.subarray(0, 7)) !== frame.readUInt16LE(7))
-      throw Error(measurement_code + " 回复 CRC 校验失败");
-    const value = frame.readFloatBE(3);
-    if (!Number.isFinite(value)) throw Error(measurement_code + " 非有限浮点数");
+    const value = decodeFlowFrame(Buffer.from(pair.response, "hex"));
     // A good CRC does not prove a full pipe, correct units or valid calibration.
     const invalid = measurement_code === "forward_volume" && value < 0;
     return { measurement_code, unit, value, value_quality: invalid ? "invalid" : "unverified",
