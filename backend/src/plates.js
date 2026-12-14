@@ -1,0 +1,38 @@
+import { recordAudit } from "./audit.js";
+import { fail, id, text } from "./validation.js";
+
+// Publication is an explicit snapshot. Later edits to internal records cannot
+// silently expose a site name, owner, notes or gateway identifier.
+export function registerPlates(app, db) {
+  app.get("/api/public/plates/:id", async (req, reply) => {
+    reply.header("Cache-Control", "no-store");
+    reply.header("X-Robots-Tag", "noindex, nofollow");
+    const plate = db.prepare(`SELECT sensor_id, title, model, manufacturer, organization
+      FROM nameplates WHERE sensor_id=? AND published=1`).get(id(req.params.id));
+    return { plate: plate || null };
+  });
+
+  app.put("/api/plates/:id", async req => {
+    const sensor = id(req.params.id);
+    const b = req.body;
+    if (typeof b?.published !== "boolean") fail("请明确铭牌公开状态");
+    const fields = ["title", "model", "manufacturer", "organization"].map(key => {
+      const value = text(b[key], key, key === "title");
+      if (value && (value.length > 100 || /[\r\n]/.test(value))) fail("铭牌字段限单行 100 字以内");
+      return value;
+    });
+    return db.transaction(() => {
+      if (!db.prepare("SELECT 1 FROM sensors WHERE id=?").get(sensor)) fail("仪器不存在", 404);
+      const find = db.prepare("SELECT * FROM nameplates WHERE sensor_id=?");
+      const before = find.get(sensor);
+      db.prepare(`INSERT INTO nameplates(sensor_id,title,model,manufacturer,organization,published)
+        VALUES(?,?,?,?,?,?) ON CONFLICT(sensor_id) DO UPDATE SET title=excluded.title, model=excluded.model,
+        manufacturer=excluded.manufacturer, organization=excluded.organization, published=excluded.published`)
+        .run(sensor, ...fields, Number(b.published));
+      const after = find.get(sensor);
+      recordAudit(db, { action: before ? "update" : "create", entityType: "nameplate", entityId: sensor,
+        before, after, source: "PUT /api/plates/:id" });
+      return after;
+    })();
+  });
+}

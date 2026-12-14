@@ -108,6 +108,13 @@ const migrations = [
       content TEXT NOT NULL CHECK(json_valid(content))
     );
   `),
+  (db) => db.exec(`
+    CREATE TABLE nameplates (
+      sensor_id TEXT PRIMARY KEY NOT NULL REFERENCES sensors(id),
+      title TEXT NOT NULL, model TEXT, manufacturer TEXT, organization TEXT,
+      published INTEGER NOT NULL CHECK(published IN (0,1))
+    );
+  `),
 ];
 
 export function openDatabase(file) {

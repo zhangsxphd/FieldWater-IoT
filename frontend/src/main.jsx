@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, NavLink, Routes, Route, Link, useLocation } from "react-router-dom";
+import { BrowserRouter, useMatch, useSearchParams, NavLink, Routes, Route, Link, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   Cpu,
@@ -12,6 +12,7 @@ import {
   Leaf,
   ClipboardList,
 } from "lucide-react";
+import { PublicPlate } from "./pages/Nameplates.jsx";
 import SignIn from "./components/SignIn.jsx";
 import Overview from "./pages/Overview.jsx";
 import Equipment from "./pages/Equipment.jsx";
@@ -36,7 +37,11 @@ const nav = [
 ];
 function App() {
   const health = useData("/health");
+  const [params] = useSearchParams();
+  const device = useMatch("/devices/:id");
   return <State state={health}>{data =>
+    device && data.mode === "hosted" && (params.get("plate") === "1" || (!data.authenticated && !params.has("login"))) ?
+      <PublicPlate key={device.params.id} id={device.params.id} authenticated={data.authenticated} /> :
     data.mode === "hosted" && !data.authenticated
       ? <SignIn onLogin={health.reload} />
       : <Workspace mode={data.mode || "live"} />

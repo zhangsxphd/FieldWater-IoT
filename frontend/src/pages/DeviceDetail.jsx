@@ -1,3 +1,4 @@
+import { PlateManager } from "./Nameplates.jsx";
 import React, { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
@@ -69,6 +70,7 @@ export default function DeviceDetail() {
                 </div>
               </div>
             </Panel>
+            <PlateManager sensor={d} reload={data.reload} />
             <Panel title="指标状态">
               {d.metrics?.length ? (
                 <div className="indicator-grid">

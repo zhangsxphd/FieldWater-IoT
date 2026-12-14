@@ -108,10 +108,55 @@ async function run() {
     await page.getByRole("heading", { name: "隔离试验区" }).waitFor();
     await page.locator('[data-feature="B03"][aria-label="东三"]').waitFor();
     assert.equal(await page.locator(".template-label").count(), 0);
+    // All records here live in the isolated hosted-mode fixture.
+    db.exec(`INSERT INTO sensors(id, name, type, gateway_id, model, manufacturer) VALUES
+      ('TEST-FM01','智能流量监测仪','electromagnetic_flow','water-gw','FM01','示例厂家'),
+      ('TEST-FM02','测试仪器二','electromagnetic_flow','water-gw','FM02','示例厂家')`);
+    await page.setViewportSize({width:1440,height:960});
+    await page.goto(origin + "/devices/TEST-FM01");
+    await button("编辑铭牌").click();
+    await page.getByLabel("使用单位").fill("示例使用单位");
+    await page.getByLabel("公开这张铭牌").check();
+    await button("保存铭牌").click();
+    await page.getByText("已公开 · 智能流量监测仪").waitFor();
+    await shot("plate-desktop");
+    const download = page.waitForEvent("download");
+    await button("下载二维码 SVG").first().click();
+    const svg = await download;
+    assert.equal(svg.suggestedFilename(), "TEST-FM01.svg");
+    const source = require("node:fs").readFileSync(await svg.path(), "utf8");
+    assert.match(source, /width="25mm"/);
+    assert.match(source, /<path/);
+    await page.getByRole("link", {name:"扫码页预览"}).first().click();
+    await page.getByText("示例使用单位", {exact:true}).waitFor();
+    await page.getByRole("link", {name:"查看仪器详情"}).click();
+    await button("退出登录").click();
+    await page.getByRole("heading", { name: "登录监测平台" }).waitFor();
+    await page.setViewportSize({width:390,height:844});
+    await page.goto(origin + "/devices/TEST-FM02");
+    await page.getByText("暂无公开铭牌").waitFor();
+    await page.goto(origin + "/devices/TEST-FM01");
+    await page.getByRole("heading", {name:"智能流量监测仪"}).waitFor();
+    assert.equal(await page.locator("nav").count(), 0);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.doesNotMatch(await page.locator("body").innerText(), /water-gw|TEST-FM02/);
+    await shot("plate-mobile");
+    if (process.env.FIELDWATER_QA_OUTPUT) {
+      await page.setViewportSize({width:853,height:1844});
+      await shot("plate-tablet");
+      await page.setViewportSize({width:390,height:844});
+    }
+    await page.getByRole("link", {name:"登录查看监测数据"}).click();
+    await page.getByLabel("账号").fill("operator-test");
+    await page.getByLabel("密码").fill(password);
+    await button("登录").click();
+    await page.getByRole("link", {name:"查看监测", exact:true}).waitFor();
+    await button("编辑铭牌").waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await button("退出登录").click();
     await page.getByRole("heading", { name: "登录监测平台" }).waitFor();
     assert.deepEqual(errors, []);
-    console.log("PASS: hosted sign-in, empty layout, edit, save and re-login, protected deep link, gateway setup, MQTT topics, mobile and logout");
+    console.log("PASS: hosted sign-in, empty layout, edit, save and re-login, protected deep link, gateway setup, MQTT topics, nameplate publication, QR download, mobile scan, login and logout");
   } finally {
     if (browser) await browser.close();
     await server.close();

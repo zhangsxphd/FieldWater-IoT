@@ -1,3 +1,4 @@
+import { registerPlates } from "./plates.js";
 import { registerAmap } from "./amap.js";
 import Fastify from "fastify";
 import { fieldOverview } from "./field-overview.js";
@@ -71,6 +72,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, amap =
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }
+  registerPlates(app, db);
   registerAmap(app, amap);
   app.get("/api/mqtt/status", async () => ({
     ...(app.mqtt || { status: "disabled" }),

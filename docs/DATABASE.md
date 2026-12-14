@@ -138,3 +138,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 `PUT` 同一路径时带上读取的版本号，写入完整图。每个图元有唯一键 `key`、种类 `kind`、图上名称 `label` 和顶点 `points`。田块还包含仪器点位数组 `pins`，有关联时引用 `plot_id`。省略小区 ID 表示创建新小区。点位按 `installation_id` 关联已有安装，新增时提供 `sensor_id` 和明确带时区的 `start_at`。
 
 服务端在同一事务中校验版本、创建新档案、写入图形和操作审计，失败全部回滚。旧版本写入返回 409。图形变化不改变基于采集时间的归属规则。具体操作见[田块图指南](FIELD_MAP.md)。
+
+### 迁移 9 · 仪器铭牌
+
+`nameplates` 以 `sensor_id` 为主键并引用仪器。独立保存 `title/model/manufacturer/organization/published`。登录后仪器详情包含铭牌草稿。PUT `/api/plates/:id` 需要站点登录，更新与审计同一事务。访客 GET `/api/public/plates/:id` 仅返回已发布的五个展示字段（包括仪器编号），未发布和不存在均为 `{"plate":null}`，无列表、无缓存。详情和网关 API 仍受保护。原有仪器不自动建立或发布铭牌。

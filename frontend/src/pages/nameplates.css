@@ -1,0 +1,22 @@
+main.public-plate { margin: 0 auto; padding: 0; color: #212825; }
+.public-plate header { background: white; height: 60px; padding: 0 21px; color: #087742; }
+.public-plate .brand span:last-child { display: inline; color: #737b78; font-size: 15px; }
+.public-plate article {
+  background: white; max-width: 460px; width: calc(100% - 24px); margin: 30px auto 17px;
+  border: 1px solid #dce1df; padding: 21px 19px 23px; border-radius: 9px; overflow-wrap: anywhere;
+}
+.public-plate h1 { font-size: 22px; margin: 0 0 7px; line-height: 1.26; display: flex; gap: 11px; align-items: center; }
+.public-plate h1 svg { color: #087742; flex-shrink: 0; }
+.public-plate article strong { color: #087742; font-size: 20px; font-weight: 750; letter-spacing: .025em; }
+.public-plate dl { margin: 18px 0 25px; border-bottom: 1px solid #dce1df; }
+.public-plate dl div { border-top: 1px solid #dce1df; display: flex; padding: 11px 0; gap: 15px; justify-content: space-between; font-size: 15px; line-height: 1.25; }
+.public-plate dt { color: #67736e; flex: none; }
+.public-plate dd { margin: 0; text-align: right; font-weight: 550; }
+.public-plate .primary { background: #087742; width: 100%; min-height: 45px; border-radius: 8px; font-size: 18px; }
+.public-plate footer { color: #67736e; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 14px; }
+.plate-info, .plate-actions, .form-grid label.plate-check {
+  display: flex; flex-direction: row; align-items: center; gap: 12px; flex-wrap: wrap;
+}
+.plate-info > div { min-width: 0; overflow-wrap: anywhere; }
+.plate-info p, .plate-actions { color: #52665d; font-size: 13px; }
+.plate-check input { width: 17px; height: 17px; accent-color: #087742; flex: none; }

@@ -32,6 +32,7 @@ export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now
     const sensor = sensors(db, now()).find(s => s.id === req.params.id);
     if (!sensor) fail('仪器不存在', 404);
     return { ...sensor,
+      plate: db.prepare("SELECT * FROM nameplates WHERE sensor_id=?").get(sensor.id) || null,
       gateway: gateways(db, now()).find(g => g.id === sensor.gateway_id),
       profiles: listProfiles(db, sensor.id),
       installations: listInstallations(db, { sensor_id: sensor.id }),

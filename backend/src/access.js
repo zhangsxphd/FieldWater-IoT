@@ -28,6 +28,7 @@ export function installAccess(app, { salt, hash, username: configuredName = "adm
     reply.header("Cache-Control", "no-store");
     const path = req.routeOptions.url;
     if (path === "/api/health" || path === "/api/login") return;
+    if (path === "/api/public/plates/:id" && ["GET", "HEAD"].includes(req.method)) return;
     if (!signedIn(req)) return reply.code(401).send({ error: "请登录田水智联" });
   });
   app.get("/api/health", async req => ({ status: "ok", mode: "hosted", authenticated: signedIn(req) }));
