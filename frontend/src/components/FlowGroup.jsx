@@ -1,3 +1,4 @@
+import { TaskDownload } from "./DtuManagement.jsx";
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Check, Copy } from "lucide-react";
@@ -95,6 +96,7 @@ export default function FlowGroup() {
       </>}
       {(error || data.error) && <p className="error" role="alert">{error || data.error}</p>}
       <p>设备已在银尔达归组后，只需登记仪器编号和 IMEI。雨量计等其他设备使用独立分组。</p>
+      <TaskDownload />
       <details open={expanded} className="more-info flow-connection" onToggle={e => setExpanded(e.currentTarget.open)}>
         <summary>银尔达总组参数 · 仅首次配置</summary>
         {expanded && <>
@@ -109,7 +111,7 @@ export default function FlowGroup() {
           <p>客户端 ID 留空，默认使用 IMEI。用户名和主题保留变量，切勿填某一台的号码。</p>
           <GroupPassword />
           <p>通道 1 绑定 RS485，MQTT 3.1.1，心跳 60 秒，订阅与发布 QoS 1。离线自动销毁，不保留，不发注册包，不设遗嘱。有证书加密，TLS 1.2 强制校验。</p>
-          <p>仪表站号 1，串口 9600、8N1，打包超时 80 毫秒，EN 延迟 0。保持透传，关闭自动轮询，不使用 Lua 任务或 config 订阅。</p>
+          <p>仪表站号 1，串口 9600、8N1，打包超时 80 毫秒，EN 延迟 0。关闭自动轮询和通用远程控制。仅需读表时保留原透传，需要管理时使用上面的专用任务。</p>
           <p className="note">只读查询瞬时流量和正向累计量。读数显示在首页和实时监测中，现场核实前不计入统计。</p>
         </>}
       </details>

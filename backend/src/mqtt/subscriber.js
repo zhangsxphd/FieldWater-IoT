@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { connect } from "mqtt";
 import { createFlowPoller } from "./flow-poller.js";
+import { expireCommands } from "./dtu.js";
 import { receivePacket } from "./receive.js";
 
 export const topics = ["telemetry", "up", "status"].map(suffix => "fieldwater/v1/gateways/+/" + suffix);
@@ -21,6 +22,11 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     client.publish(topic, bytes, { qos: 0, retain: false });
     return true;
   });
+  const expiry = setInterval(() => {
+    try { expireCommands(db, Date.now()); }
+    catch (error) { log.error({ code:error.code }, "FieldWater command expiry failed"); }
+  }, 2000);
+  expiry.unref();
   const timer = setInterval(() => {
     try { flow.tick(state.status === "subscribed" && client.connected); }
     catch (error) { log.error({ code: error.code }, "FieldWater flow polling failed"); }
@@ -57,6 +63,6 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     }
     done();
   };
-  return { state, readFlowNow: flow.readNow,
-    close: () => { clearInterval(timer); flow.disconnect(); return client.endAsync(true); } };
+  return { state, readFlowNow: flow.readNow, dtuSend:flow.manage,
+    close: () => { clearInterval(expiry); clearInterval(timer); flow.disconnect(); return client.endAsync(true); } };
 }

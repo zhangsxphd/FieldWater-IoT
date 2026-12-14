@@ -136,6 +136,25 @@ const migrations = [
       CHECK(typeof(interval_minutes)='integer' AND interval_minutes BETWEEN 1 AND 1440);
     UPDATE flow_group_settings SET interval_minutes=1 WHERE enabled=1;
   `),
+  (db) => db.exec(`
+    CREATE TABLE dtu_reports (
+      raw_id INTEGER PRIMARY KEY REFERENCES telemetry_raw(id), gateway_id TEXT NOT NULL REFERENCES gateways(id),
+      observed_at TEXT NOT NULL, boot INTEGER NOT NULL, seq INTEGER NOT NULL,
+      data TEXT NOT NULL CHECK(json_valid(data)), UNIQUE(gateway_id,boot,seq)
+    );
+    CREATE INDEX dtu_latest ON dtu_reports(gateway_id,raw_id DESC);
+    CREATE TABLE dtu_commands (
+      id TEXT PRIMARY KEY, gateway_id TEXT NOT NULL REFERENCES gateways(id), sensor_id TEXT NOT NULL REFERENCES sensors(id),
+      action TEXT NOT NULL CHECK(action IN ('refresh','restart','interval')), minutes INTEGER,
+      boot INTEGER NOT NULL, sent_at TEXT NOT NULL, deadline TEXT NOT NULL, state TEXT NOT NULL,
+      raw_id INTEGER REFERENCES telemetry_raw(id), finished_at TEXT
+    );
+    CREATE INDEX dtu_recent ON dtu_commands(gateway_id,sent_at DESC);
+    CREATE TABLE dtu_thresholds (
+      gateway_id TEXT PRIMARY KEY REFERENCES gateways(id), channel TEXT NOT NULL,
+      minimum_mv INTEGER NOT NULL, since_raw_id INTEGER NOT NULL
+    );
+  `),
 ];
 
 export function openDatabase(file) {

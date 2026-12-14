@@ -18,6 +18,7 @@ import {
 } from "../shared.jsx";
 const alarmKinds = {
   gateway_communication: "网关通信异常",
+  low_voltage: "设备低电压",
   sensor_stale: "仪器数据过期",
   sensor_invalid: "仪器数据异常",
 };

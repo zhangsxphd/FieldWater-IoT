@@ -207,6 +207,13 @@ async function run() {
     await page.getByText("已授权 2 台").waitFor();
     await page.getByText("fieldwater/v1/gateways/${IMEI}/down", {exact:true}).waitFor();
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await page.getByText("银尔达设备管理任务 · fw-dtu-1").click();
+    const taskDownload=page.waitForEvent("download");
+    await button("下载管理任务").click();
+    const taskFile=await taskDownload;
+    assert.equal(taskFile.suggestedFilename(),"fieldwater-flow-management.lua");
+    const { readFileSync } = require("node:fs");
+    assert.deepEqual(readFileSync(await taskFile.path()),readFileSync(join(__dirname,"../hardware/yinerda/fieldwater-flow-management.lua")));
     await shot("flow-group-mobile");
     await page.setViewportSize({width:1440,height:960});
     await shot("flow-group");
@@ -285,10 +292,56 @@ async function run() {
     await page.setViewportSize({width:1440,height:960});
     assert.equal(count("telemetry_measurements"),4);
     assert.ok(sends.every(([name])=>name===topic+"down"));
+
+    // The only command transport here is the above in-memory test recorder.
+    app.mqtt={status:"subscribed"};
+    app.dtuSend=poll.manage;
+    const devicePage=origin+"/devices/TEST-FM03";
+    await page.goto(devicePage);
+    await page.getByText("等待管理任务上报",{exact:true}).waitFor();
+    await page.getByText("重启与自动重启设置").click();
+    assert.ok(await button("立即重启").isDisabled());
+    await page.getByText("重启与自动重启设置").click();
+    clock=Math.floor(Date.now()/1000)*1000;
+    const state=(seq,fields={})=>poll.receive({topic:topic+"up",qos:1,retain:false,
+      payload:Buffer.from("FW1:"+JSON.stringify({imei:"123456789012346",version:"fw-dtu-1",timestamp:Math.floor(clock/1000),
+        seq,boot:1,module_mv:3730,input_mv:12000,csq:22,uptime_ms:500000,restart_minutes:1440,
+        firmware:"test-only",longitude:118.1,latitude:32.1,reboot_capable:true,...fields}))});
+    state(1);
+    await page.getByText("状态已更新",{exact:true}).waitFor({timeout:9000});
+    await page.getByText("3.730 V",{exact:true}).waitFor();
+    await page.getByRole("link",{name:"在高德地图查看 ↗"}).waitFor();
+    await page.getByText("低电压告警 · 未设置").click();
+    await page.getByLabel("低压阈值（V）").fill("3.4");
+    await button("保存低压告警").click();
+    await page.getByText(/告警设置已保存/).waitFor();
+    await page.getByText("重启与自动重启设置").click();
+    await button("立即重启").click();
+    await page.locator(".dtu-body").getByRole("button",{name:"取消"}).click();
+    assert.equal(sends.length,4);
+    await page.locator(".dtu-body").scrollIntoViewIfNeeded();
+    await shot("dtu-control");
+    await page.setViewportSize({width:390,height:844});
+    await page.locator(".dtu-grid").scrollIntoViewIfNeeded();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await shot("dtu-mobile");
+    await button("立即重启").click();
+    await Promise.all([nextSend(),button("确认重启这台设备").click()]);
+    const cmd=JSON.parse(Buffer.from(sends.at(-1)[1],"hex").toString().slice(4));
+    assert.equal(cmd.action,"restart");
+    clock=Date.now();
+    state(2,{reply:cmd.id,result:"accepted"});
+    assert.equal(db.prepare("SELECT state FROM dtu_commands WHERE id=?").pluck().get(cmd.id),"accepted");
+    clock+=3000;
+    state(3,{boot:2,uptime_ms:2000,completed:cmd.id});
+    assert.equal(db.prepare("SELECT state FROM dtu_commands WHERE id=?").pluck().get(cmd.id),"confirmed");
+    await page.getByText("已确认重新上线").waitFor({timeout:9000});
+    assert.equal(count("telemetry_measurements"),4);
+    await page.setViewportSize({width:1440,height:960});
     await button("退出登录").click();
     await page.getByRole("heading", { name: "登录监测平台" }).waitFor();
     assert.deepEqual(errors, []);
-    console.log("PASS: hosted sign-in, empty layout, edit, save and re-login, protected deep link, gateway setup, MQTT topics, nameplate publication, QR download, mobile scan, single-step registration, two flow enrollments, group settings, adjustable schedule, live queries, zero readings and waiting meters, login and logout");
+    console.log("PASS: hosted sign-in, empty layout, edit, save and re-login, protected deep link, gateway setup, MQTT topics, nameplate publication, QR download, mobile scan, single-step registration, two flow enrollments, group settings, adjustable schedule, live queries, zero readings, waiting meters, management download, voltage alarm, mobile, reboot confirmation, login and logout");
   } finally {
     if (browser) await browser.close();
     await server.close();

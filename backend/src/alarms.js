@@ -1,3 +1,4 @@
+import { health } from "./mqtt/dtu.js";
 import { gateways, sensors } from "./status.js";
 import { text, fail } from "./validation.js";
 import { recordAudit } from "./audit.js";
@@ -37,6 +38,20 @@ export function evaluateAlarms(db, now = Date.now()) {
         gateway_id: row.id, sensor_id: null, event_id: event.id, raw_id: null,
         message: `${row.name}：${row.status === "offline" ? "通信超时" : "通信异常"}` });
     }
+    const voltage = new Map();
+    for (const limit of db.prepare("SELECT * FROM dtu_thresholds").all()) {
+      const { report, fresh }=health(db,limit.gateway_id,now);
+      const value=report?.[limit.channel];
+      if (!fresh || report.raw_id<=limit.since_raw_id || !Number.isFinite(value)) continue;
+      voltage.set(limit.gateway_id,{limit,value,report});
+      if (value<limit.minimum_mv) desired.push({
+        condition_key:"low_voltage:"+limit.gateway_id, kind:"low_voltage",
+        gateway_id:limit.gateway_id, sensor_id:gatewayMap.get(limit.gateway_id).flow_sensor,
+        raw_id:report.raw_id, event_id:null, observed_at:report.observed_at,
+        measurement_code:limit.channel,unit:"V",
+        message:"低电压 · "+(value/1000)+" V，低于设定值 "+(limit.minimum_mv/1000)+" V",
+      });
+    }
     for (const row of sensorRows) {
       const affected = row.metrics.filter(m => ["stale", "invalid_data"].includes(m.data_status));
       // A structurally failed packet has no decoded metric to identify; retain a sensor-level condition.
@@ -69,7 +84,11 @@ export function evaluateAlarms(db, now = Date.now()) {
     }
     for (const alarm of db.prepare("SELECT * FROM alarms WHERE condition_key IS NOT NULL AND resolved_at IS NULL").all()) {
       let evidence = null;
-      if (alarm.kind === "gateway_communication") {
+      if (alarm.kind === "low_voltage") {
+        const v=voltage.get(alarm.gateway_id);
+        if (v && v.limit.channel===alarm.measurement_code && v.report.raw_id>alarm.raw_id &&
+            v.report.observed_at>alarm.observed_at && v.value>=v.limit.minimum_mv) evidence={raw_id:v.report.raw_id};
+      } else if (alarm.kind === "gateway_communication") {
         const current = gatewayMap.get(alarm.gateway_id), event = latestEvent(db, alarm.gateway_id);
         // Extending a timeout without a new communication event cannot recover an alarm.
         if (current?.status === "online" && event && event.id > (alarm.event_id ?? 0)

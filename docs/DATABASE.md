@@ -162,3 +162,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 登录用户用 `POST /api/instruments/:id/read` 提交 `measurement_code`，只接受总组档案中的瞬时流量和正向累计量。每次仍按固定顺序读完两项。只有这次请求对应的完整回复才返回其原始记录编号，超时或错误不回退至历史值。
 
 `GET /api/dashboard/readings` 和仪器详情可显示通过协议校验的成对联调结果。每项的 `preview` 单列数值、该帧的服务器接收时间、整批原始记录编号和时效标记。它不改变正式的 `latest_value`、统计、导出、试验归属和设备时间。
+
+### 迁移 13 · 流量计设备管理
+
+`dtu_reports` 保存状态原文关联、设备时刻、启动和报文序号及 fw-dtu-1 数据。原始字节、拒绝原因、重复、冲突保留在 `telemetry_raw`，不创建仪器测量。基站位置没有定位时间，不能做安装区间判断。`dtu_thresholds` 保存告警来源、毫伏下限及启用时原文编号，须收到同一来源的新观测才可恢复。`dtu_commands` 保存单台指令、超时和回执。发送、设备接受、启动后确认、失败、超时分别记录，重启须新启动序号和匹配回执，周期更新另核对读回值。

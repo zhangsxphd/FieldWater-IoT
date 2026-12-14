@@ -112,6 +112,8 @@ export default function LiveReadings({ rows, reload }) {
             <span className={"metric-icon " + row.type}><Icon size={20} /></span>
             <div><Link to={"/devices/" + encodeURIComponent(row.id)}>{instrument(row)}</Link>
               <small>{row.flow ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
+              {row.flow?.health?.report && <small>{row.flow.health.fresh ? "" : "上次状态 · "}
+                模块 {row.flow.health.report.module_mv!=null ? row.flow.health.report.module_mv/1000+" V" : "—"} · CSQ {row.flow.health.report.csq ?? "—"}</small>}
               {row.data_status === "invalid_data" && <Status value="invalid_data" />}
             </div>
           </div>

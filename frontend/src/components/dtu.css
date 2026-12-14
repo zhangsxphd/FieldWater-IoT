@@ -1,0 +1,16 @@
+.dtu-body { display: grid; gap: 13px; font-size: 14px; overflow-wrap: anywhere; }
+.dtu-body .note { margin: 0; line-height: 1.7; }
+.dtu-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin: 0; padding: 16px; background:#f5f9f7; border-radius: 8px; }
+.dtu-grid dt { font-size: 12px; color:#597065; }
+.dtu-grid dd { margin: 4px 0 0; font-weight: 600; font-variant-numeric:tabular-nums; }
+.dtu-danger { color:#a13621; border-color:#edc5b9; }
+.dtu-body .filters { margin-top: 12px; }
+.dtu-body .filters label { min-width: min(100%,215px); }
+.dtu-event { border-top: 1px solid #e1e9e6; padding-top: 12px; display: flex; align-items:center; flex-wrap:wrap; gap: 8px 20px; font-size: 13px; }
+.dtu-task ol { padding-left: 20px; line-height: 1.8; }
+@media(max-width:740px) {
+  .dtu-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .dtu-body .filters label { min-width:100%; }
+  .dtu-body .filters select { max-width:100%; }
+  .panel-head:has(+ .dtu-body) { flex-wrap:wrap; }
+}

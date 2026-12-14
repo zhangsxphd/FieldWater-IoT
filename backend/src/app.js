@@ -1,3 +1,4 @@
+import { registerManagement } from "./mqtt/dtu.js";
 import { registerInstruments } from "./instruments.js";
 import { registerPlates } from "./plates.js";
 import { registerAmap } from "./amap.js";
@@ -41,6 +42,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
   app.decorate("readFlowNow", null);
+  app.decorate("dtuSend", null);
   app.setErrorHandler((error, req, reply) => {
     if (
       error.code === "SQLITE_CONSTRAINT_PRIMARYKEY" ||
@@ -71,6 +73,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     if (mode !== "live" || !login || !/^https:\/\/[a-z0-9.-]+$/.test(publicOrigin))
       throw Error("Hosted FieldWater requires a dedicated login and HTTPS origin");
     installAccess(app, login, now);
+    registerManagement(app,db,publicOrigin,now);
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }

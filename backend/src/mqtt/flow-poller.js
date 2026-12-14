@@ -1,3 +1,4 @@
+import { receiveHealth } from "./dtu.js";
 import { fail } from "../validation.js";
 import { ingest } from "../ingest.js";
 import { getProfile } from "../profiles.js";
@@ -126,6 +127,7 @@ export function createFlowPoller(db, publish, now = Date.now) {
     const time = now(), at = new Date(time).toISOString();
     const job = pending.get(id);
     const binding = current.get(flowParser, id);
+    if (receiveHealth(db,packet,id,binding,time)) return true;
     const valid = (job?.onDemand || settings.get().enabled) && binding && job && job.profile_id === binding.profile_id &&
       job.sensor_id === entry.sensor_id && !job.resumeAt && time < job.deadline &&
       !packet.dup && !packet.retain && packet.qos === 1;
@@ -175,5 +177,10 @@ export function createFlowPoller(db, publish, now = Date.now) {
     }
     return true;
   }
-  return { tick, receive, disconnect, readNow };
+  function manage(id, bytes) {
+    if (pending.has(id) || manual.has(id) || onlineAfter===null || now()<onlineAfter ||
+        !current.get(flowParser,id)) return false;
+    return publish("fieldwater/v1/gateways/"+id+"/down",bytes);
+  }
+  return { tick, receive, disconnect, readNow, manage };
 }

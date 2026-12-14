@@ -1,3 +1,4 @@
+import { health } from "./mqtt/dtu.js";
 import { trustedMeasurement } from "./quality.js";
 import { listProfiles } from "./profiles.js";
 import { flowParser, flowRequests } from "./modules/protocols/flow.js";
@@ -118,7 +119,7 @@ export function sensors(db, now = Date.now(), { readings = false } = {}) {
     if (metrics.some((m) => m.data_status === "invalid_data") ||
       (attempt && (attempt.parse_status !== "parsed" || ["invalid", "future"].includes(attempt.time_quality)))) dataStatus = "invalid_data";
     return { ...row, gateway_name: gateway.name, gateway_status: gateway.status,
-      ...(readings && grouped && { flow: { interval_minutes: gateway.flow_interval } }),
+      ...(readings && grouped && { flow: { interval_minutes: gateway.flow_interval, health: health(db,row.gateway_id,now) } }),
       data_status: dataStatus, metrics, profile_id: profile?.id ?? null,
       last_valid_at: latest ? latest.measured_at || latest.received_at : null,
       last_valid_received_at: latest?.received_at ?? null,
