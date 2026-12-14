@@ -1,3 +1,4 @@
+import { registerInstruments } from "./instruments.js";
 import { registerPlates } from "./plates.js";
 import { registerAmap } from "./amap.js";
 import Fastify from "fastify";
@@ -35,7 +36,7 @@ function groupCount(rows, key, values) {
   };
 }
 
-export function buildApp(db, { developmentUi = true, publicOrigin, login, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
@@ -72,6 +73,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, amap =
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }
+  registerInstruments(app, db, { publicOrigin, enroll });
   registerPlates(app, db);
   registerAmap(app, amap);
   app.get("/api/mqtt/status", async () => ({

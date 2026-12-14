@@ -1,6 +1,7 @@
 import { readAmapConfig } from "./amap.js";
 import { readFileSync } from "node:fs";
 import { openDatabase } from "./db.js";
+import { enrollGateway } from "./mqtt/enroll.js";
 import { startSubscriber } from "./mqtt/subscriber.js";
 import { buildApp } from "./app.js";
 import { evaluateAlarms } from "./alarms.js";
@@ -11,7 +12,10 @@ const login = publicOrigin ? JSON.parse(readFileSync(process.env.FIELDWATER_LOGI
 const db = openDatabase(
   process.env.FIELDWATER_DB || "./data/fieldwater.sqlite",
 );
-const app = buildApp(db, { developmentUi: !publicOrigin, publicOrigin, login, amap: readAmapConfig() });
+const app = buildApp(db, {
+  developmentUi: !publicOrigin, publicOrigin, login, amap: readAmapConfig(),
+  enroll: publicOrigin && process.env.FIELDWATER_MQTT_PASSWORD_FILE ? enrollGateway : undefined,
+});
 let subscriber;
 if (process.env.FIELDWATER_MQTT_PASSWORD_FILE) {
   subscriber = startSubscriber(db, {

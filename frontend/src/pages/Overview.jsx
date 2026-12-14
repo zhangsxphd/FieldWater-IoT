@@ -38,7 +38,7 @@ export default function Overview() {
           <div className="field-connections">
             <Link to="/devices?tab=gateways">在线网关 <b>{d.gateways.online} / {d.gateways.total}</b></Link>
             <Link to="/devices?tab=sensors">已登记仪器 <b>{d.sensors.total}</b></Link>
-            <Link to="/devices?tab=gateways">登记网关 →</Link>
+            <Link to="/devices?add=1">添加仪器 →</Link>
             <Link to="/diagnostics">接收诊断 →</Link>
             {mode === "live" && <details className="demo-entry">
               <summary>本地演示</summary>
@@ -180,7 +180,7 @@ export default function Overview() {
                   ))}
                 </div>
               ) : (
-                <Empty to="/devices?tab=gateways" action="登记网关">
+                <Empty to="/devices?add=1" action="添加仪器">
                   暂无网关通信记录
                 </Empty>
               )

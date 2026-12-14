@@ -115,6 +115,13 @@ const migrations = [
       published INTEGER NOT NULL CHECK(published IN (0,1))
     );
   `),
+  (db) => db.exec(`
+    CREATE TABLE mqtt_enrollments (
+      gateway_id TEXT PRIMARY KEY NOT NULL REFERENCES gateways(id),
+      sensor_id TEXT UNIQUE NOT NULL REFERENCES sensors(id),
+      state TEXT NOT NULL CHECK(state IN ('pending','issued','existing','failed'))
+    );
+  `),
 ];
 
 export function openDatabase(file) {

@@ -90,7 +90,8 @@ const root = resolve(__dirname, "..");
     await page.getByText("登记成功。", { exact: false }).waitFor();
     await page.getByRole("button", { name: "传感器管理", exact: true }).click();
     for (const suffix of ["a", "b"]) {
-      await page.getByRole("button", { name: "登记仪器", exact: true }).click();
+      await page.getByRole("button", { name: "添加仪器", exact: true }).click();
+      await page.getByRole("button", { name: "关联已有网关", exact: true }).click();
       await page.locator("[name=gateway_id]").selectOption("qa-gateway");
       await page.locator("[name=type]").selectOption("rainfall");
       await page.locator("[name=id]").fill("qa-sensor-" + suffix);

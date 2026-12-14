@@ -1,3 +1,4 @@
+import AddInstrument from "../components/AddInstrument.jsx";
 import React, { useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -37,6 +38,7 @@ export default function Equipment() {
     tab = params.get("tab") === "gateways" ? "gateways" : "sensors";
   const gateways = useData("/gateways"),
     sensors = useData("/devices");
+  const adding = tab === "sensors" && params.get("add") === "1";
   const data = tab === "gateways" ? gateways : sensors;
   const [editor, setEditor] = useState(null),
     [error, setError] = useState(""),
@@ -83,35 +85,36 @@ export default function Equipment() {
       <div className="equipment-tools">
         <div className="tabs">
           <button
-            className={tab === "gateways" ? "active" : ""}
-            onClick={() => changeTab("gateways")}
-          >
-            网关管理
-          </button>
-          <button
             className={tab === "sensors" ? "active" : ""}
             onClick={() => changeTab("sensors")}
           >
             传感器管理
           </button>
+          <button
+            className={tab === "gateways" ? "active" : ""}
+            onClick={() => changeTab("gateways")}
+          >
+            网关管理
+          </button>
         </div>
-        <button
-          className="primary"
-          disabled={tab === "sensors" && !gateways.data?.length}
-          onClick={() => {
-            setEditor({});
-            setError("");
-          }}
-        >
-          {tab === "gateways" ? "登记网关" : "登记仪器"}
-        </button>
+        {!adding && <button className="primary" onClick={() => {
+          setNotice("");
+          setError("");
+          if (tab === "gateways") setEditor({});
+          else { setEditor(null); setParams({ add: "1" }); }
+        }}>
+          {tab === "gateways" ? "登记网关" : "添加仪器"}
+        </button>}
       </div>
+      {adding && <AddInstrument close={() => changeTab("sensors")}
+        reload={() => { gateways.reload(); sensors.reload(); }}
+        shared={gateways.data?.length ? () => { changeTab("sensors"); setEditor({}); } : null} />}
       {notice && (
         <p className="success" role="status">
           {notice}
         </p>
       )}
-      {editor && (
+      {!adding && editor && (
         <Panel
           title={
             (editor.id ? "修改" : "登记") +
@@ -208,7 +211,7 @@ export default function Equipment() {
           </form>
         </Panel>
       )}
-      <Panel
+      {!adding && <Panel
         title={tab === "gateways" ? "已登记网关" : "已登记仪器"}
         extra={<Refresh onClick={data.reload} />}
       >
@@ -353,11 +356,11 @@ export default function Equipment() {
                   <Empty
                     hint={
                       tab === "gateways"
-                        ? "请按照实际设备资料登记。不会自动创建网关。"
-                        : "需要先登记网关，再填写实际仪器信息。"
+                        ? "单表设备可直接添加仪器，系统会自动关联。"
+                        : "点击「添加仪器」，填写仪器编号和设备 IMEI。"
                     }
-                    to={tab === "sensors" ? "/devices?tab=gateways" : undefined}
-                    action="登记网关"
+                    to={tab === "gateways" ? "/devices?add=1" : undefined}
+                    action="添加仪器"
                   >
                     {tab === "gateways" ? "暂无网关" : "暂无关联仪器"}
                   </Empty>
@@ -366,7 +369,7 @@ export default function Equipment() {
             );
           }}
         </State>
-      </Panel>
+      </Panel>}
     </>
   );
 }

@@ -310,7 +310,7 @@ export default function Research() {
           </p>
         )}
         {!devices.loading && !devices.error && !devices.data?.length && (
-          <Link to="/devices?tab=sensors">登记仪器 →</Link>
+          <Link to="/devices?add=1">添加仪器 →</Link>
         )}
         {params.get("sensor_id") && (
           <p className="scope-text">

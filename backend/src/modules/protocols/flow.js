@@ -8,6 +8,15 @@ const reads = [
   ["01030004000285ca", "forward_volume", "m³", "cumulative"],
 ];
 
+export function flowTemplate() {
+  return {
+    version: "flow-01", parser_version: flowParser, protocol_name: "Modbus RTU 03 / MQTT",
+    evidence_ref: "选择银尔达 D100L1 单表只读联调模板，接线、站号、寄存器和表显单位待现场核实",
+    definitions: reads.map(([, measurement_code, unit, semantics]) =>
+      ({ measurement_code, unit, semantics, required: true })),
+  };
+}
+
 export function readFlow(body, profile) {
   if (body.sensor_type !== "electromagnetic_flow" || body.task_version !== flowParser ||
       !/^\d{15}$/.test(body.gateway_id) || profile.definitions.length !== reads.length)

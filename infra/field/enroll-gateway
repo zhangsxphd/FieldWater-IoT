@@ -1,46 +1,87 @@
 #!/usr/bin/env bash
-# Enroll one previously registered FieldWater gateway. Credentials never enter the application DB.
+# Issue only new FieldWater identities. Never read a previously issued password.
 set -euo pipefail
 umask 077
-[[ $EUID == 0 && $# == 1 ]] || { echo 'Usage: sudo /srv/field/ops/enroll-gateway GATEWAY_ID' >&2; exit 2; }
+[[ $EUID == 0 && $# == 1 ]] || exit 2
 id=$1
+socket=false
+if [[ $id == --socket ]]; then
+    socket=true
+    IFS= read -r -t 3 -n 16 id
+    [[ $id =~ ^[0-9]{15}$ ]] || exit 2
+fi
 [[ $id =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$ && $id != field_bridge ]] || exit 2
 root=/srv/field
 broker=$root/shared/broker
-exec 9>/run/field-enroll.lock
-flock -n 9
-python3 - "$id" <<'PY'
+vault=$root/shared/gateways
+if ! $socket; then install -d -m 700 "$vault"; fi
+exec 9>"$vault/.enroll.lock"
+flock -w 5 9
+# Read application-controlled SQLite only as the unprivileged API user.
+setpriv --reuid=fieldwater --regid=fieldwater --clear-groups /usr/bin/python3 -I - "$id" "$socket" 9>&- <<'PY'
 import sqlite3, sys
-db = sqlite3.connect('file:/srv/field/shared/data/fieldwater.sqlite?mode=ro', uri=True)
-row = db.execute("""SELECT 1 FROM gateways g JOIN sensors s ON s.gateway_id=g.id
-                  JOIN protocol_profiles p ON p.sensor_id=s.id
-                  WHERE g.id=? AND g.transport='MQTT' LIMIT 1""", (sys.argv[1],)).fetchone()
-if not row:
-    sys.exit("Register an MQTT gateway, instrument and profile in FieldWater first")
+with sqlite3.connect('file:/srv/field/shared/data/fieldwater.sqlite?mode=ro', uri=True) as db:
+    db.execute("PRAGMA trusted_schema=OFF")
+    query = """SELECT 1 FROM gateways g JOIN sensors s ON s.gateway_id=g.id
+               JOIN protocol_profiles p ON p.sensor_id=s.id
+               WHERE g.id=? AND g.transport='MQTT'"""
+    if sys.argv[2] == "true":
+        query += """ AND s.type='electromagnetic_flow' AND p.version='flow-01'
+                     AND p.parser_version='fieldwater-flow-rtu-v1'
+                     AND p.id=(SELECT MAX(id) FROM protocol_profiles WHERE sensor_id=s.id)
+                     AND (SELECT COUNT(*) FROM sensors WHERE gateway_id=g.id)=1
+                     AND EXISTS (SELECT 1 FROM mqtt_enrollments e WHERE e.gateway_id=g.id
+                       AND e.sensor_id=s.id AND e.state IN ('pending','failed'))"""
+    if not db.execute(query, (sys.argv[1],)).fetchone():
+        sys.exit("No eligible FieldWater registration")
 PY
-install -d -m 700 "$root/shared/gateways"
-secret=$root/shared/gateways/$id
-[[ ! -e $secret ]] || { echo 'Existing identity. Refusing to replace credentials.' >&2; exit 1; }
-work=$(mktemp -d "$root/tmp-enroll.XXXXXXXX")
-trap 'rm -f "$work/passwd" "$work/acl" "$work/hash" "$work/secret"; rmdir "$work"' EXIT
+secret=$vault/$id
+[[ -f $broker/devices.passwd && -f $broker/devices.acl ]]
+if awk -F: -v user="$id" '$1 "x" == user "x" { found=1 } END { exit !found }' "$broker/devices.passwd"; then
+    if $socket && [[ -f $secret ]] && grep -Fxq "user $id" "$broker/devices.acl"; then
+        printf 'existing\n'
+        exit 0
+    fi
+    echo 'Existing identity. Refusing to replace credentials.' >&2
+    exit 1
+fi
+[[ ! -e $secret ]] && ! grep -Fxq "user $id" "$broker/devices.acl" || exit 1
+work=$(mktemp -d "$vault/.issue-XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+stage=$(mktemp -d "$broker/.issue-XXXXXXXX")
+trap 'rm -rf -- "$work" "$stage"' EXIT
 openssl rand -hex 24 > "$work/secret"
 printf '%s:' "$id" > "$work/hash"
 cat "$work/secret" >> "$work/hash"
-mosquitto_passwd -U "$work/hash"
-if [[ -f $broker/devices.passwd ]]; then
-    if cut -d: -f1 "$broker/devices.passwd" | grep -Fqx "$id"; then exit 1; fi
-    cp "$broker/devices.passwd" "$work/passwd"
-    cp "$broker/devices.acl" "$work/acl"
-fi
-cat "$work/hash" >> "$work/passwd"
-echo "user $id" >> "$work/acl"
-for topic in telemetry up status; do
-    echo "topic write fieldwater/v1/gateways/$id/$topic" >> "$work/acl"
+mosquitto_passwd -U "$work/hash" >/dev/null
+for ext in passwd acl; do
+    cp -p "$broker/devices.$ext" "$stage/original.$ext"
+    cp "$broker/devices.$ext" "$stage/$ext"
 done
-chgrp fieldbroker "$work/passwd" "$work/acl"
-chmod 640 "$work/passwd" "$work/acl"
+cat "$work/hash" >> "$stage/passwd"
+echo "user $id" >> "$stage/acl"
+for topic in telemetry up status; do
+    echo "topic write fieldwater/v1/gateways/$id/$topic" >> "$stage/acl"
+done
+chgrp fieldbroker "$stage/passwd" "$stage/acl"
+chmod 640 "$stage/passwd" "$stage/acl"
+reload_broker() { systemctl reload field-mqtt >/dev/null; }
+rollback() {
+    trap - ERR
+    mv "$stage/original.acl" "$broker/devices.acl"
+    mv "$stage/original.passwd" "$broker/devices.passwd"
+    rm -f -- "$secret"
+    reload_broker || true
+    exit 1
+}
+trap rollback ERR
 mv "$work/secret" "$secret"
-mv "$work/acl" "$broker/devices.acl"
-mv "$work/passwd" "$broker/devices.passwd"
-systemctl reload field-mqtt
-echo "Device credentials stored at $secret (root only). Verify a TLS connection before commissioning."
+mv "$stage/acl" "$broker/devices.acl"
+mv "$stage/passwd" "$broker/devices.passwd"
+reload_broker || rollback
+trap - ERR
+if $socket; then
+    cat "$secret"
+else
+    echo "Device credentials stored at $secret (root only). Verify a TLS connection before commissioning."
+fi

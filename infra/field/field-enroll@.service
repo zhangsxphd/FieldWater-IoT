@@ -1,0 +1,17 @@
+[Unit]
+Description=FieldWater single MQTT enrollment
+
+[Service]
+ExecStart=/srv/field/ops/enroll-gateway --socket
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+UMask=0077
+RuntimeMaxSec=12
+MemoryMax=96M
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/field/shared/broker /srv/field/shared/gateways
+PrivateTmp=true
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX

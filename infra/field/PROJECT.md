@@ -19,7 +19,7 @@
 
 ## 设备开户
 
-按 `docs/MQTT_PROTOCOL.md` 核准实际任务、档案与安装记录。使用 `sudo /srv/field/ops/enroll-gateway 网关编号` 为已登记网关签发独立密码和精确主题权限。MQTTS 设备端口为 8885，订阅端仅回环 1885。开户前核对云防火墙入站来源，按实际需要放行。网站通过 443 访问。设备凭据与网站账号分开管理。已有身份不会被脚本覆盖。修改或撤销 ACL 前备份认证文件，重载并验证是否已阻止已有连接。硬件联调须另行安排。
+按 `docs/MQTT_PROTOCOL.md` 核准实际任务、档案与安装记录。手工建档时使用 `sudo /srv/field/ops/enroll-gateway 网关编号` 为已登记网关签发独立密码和精确主题权限。MQTTS 设备端口为 8885，订阅端仅回环 1885。开户前核对云防火墙入站来源，按实际需要放行。网站通过 443 访问。设备凭据与网站账号分开管理。已有身份不会被脚本覆盖。修改或撤销 ACL 前备份认证文件，重载并验证是否已阻止已有连接。硬件联调须另行安排。
 
 ## 发布和回退
 
@@ -28,3 +28,9 @@
 确认本地 main 已推送并核对 SHA，运行后端和浏览器测试，构建前端。用 git archive 从同一提交导出源码，保留锁文件，按目标 Linux 的 Node 版本执行 npm ci 和原生模块验证。每个版本使用独立 release 目录。首次上线先准备独立服务用户、SQLite 目录、访问校验文件、MQTT TLS 与 ACL。Nginx HTTP 站点提供 `shared/acme`，先签发域名证书再配置 HTTPS。变更前检查目标路径，先执行 nginx -t 再 reload。
 
 后续发布先按 BACKUP.md 验证独立备份。记录当前链接，将新链接原子切换到新 release 后重启 field。验证 HTTPS、未登录访问限制、登录和 MQTT 订阅。若失败，将 current 指回上个兼容版本并重启 field，数据库恢复只能写入新路径。应用更新无需重启其他项目。停用时只禁用 field、field-mqtt 和本站 Nginx 配置及证书钩子，保留独立业务库和备份。
+
+### 单表自动开户
+
+正式站点开启 MQTT 时，使用本站独立的 systemd 套接字。先备份数据库、开户脚本和本站设备认证文件。确认 `shared/broker/devices.passwd` 和 `shared/broker/devices.acl` 已存在且属于 root:fieldbroker、权限 0640。准备 root 专用的 `/srv/field/shared/gateways` 目录，权限 0700。安装本目录下的 `enroll-gateway` 到 `/srv/field/ops/`，由 root 持有且仅 root 可写。安装 `field-enroll.socket`、`field-enroll@.service` 到 `/etc/systemd/system/`，执行 `systemctl daemon-reload` 和 `systemctl enable --now field-enroll.socket`。API 用户无需 sudo 或访问认证文件。
+
+登录用户通过本站添加单表后，API 只向本机套接字提交 15 位 IMEI。工作进程降权查询登记状态与当前档案，串行签发新账号，仅重载 field-mqtt。重载命令失败时回退本次文件变更。密码经本次响应交付一次，服务器副本由 root 保管。若响应丢失，重试不会返回旧密码。管理员须核对身份后通过安全途径处理。站点回退时停用新套接字、恢复旧脚本并保留已签发的设备身份，勿用旧认证文件覆盖新开户记录。

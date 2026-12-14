@@ -1,3 +1,4 @@
+import { MqttAccount } from "./AddInstrument.jsx";
 import React, { useContext, useState } from "react";
 import { Link } from "react-router-dom";
 import { Panel, RuntimeMode, post } from "../shared.jsx";
@@ -57,7 +58,8 @@ export default function FlowConnection({ sensor, reload }) {
           <button disabled={busy}>建立只读联调档案</button>
           {error && <p role="alert" className="error">{error}</p>}
         </form>}
-      <p>建档后由管理员单独签发 MQTT 密码、检查 8885 入站和任务兼容性。网站密码不能用于设备。单击下方链接查看原文和解码结果。</p>
+      {ready && active && <div className="instrument-setup"><MqttAccount key={sensor.id} id={sensor.id} state={sensor.mqtt_setup} /></div>}
+      <p>检查 8885 入站和任务兼容性。网站密码不能用于设备。单击下方链接查看原文和解码结果。</p>
       <Link to={"/diagnostics?gateway_id=" + encodeURIComponent(gateway)}>查看该网关接收诊断 →</Link>
     </details>
   </Panel>;
