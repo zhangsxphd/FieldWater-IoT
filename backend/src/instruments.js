@@ -1,3 +1,4 @@
+import { registerWithdrawal } from "./withdraw.js";
 import { fail, id, text } from "./validation.js";
 import { flowTemplate } from "./modules/protocols/flow.js";
 import { createProfile } from "./profiles.js";
@@ -66,7 +67,7 @@ export function saveFlowSchedule(db, body, source) {
   }).immediate();
 }
 
-export function registerInstruments(app, db, { publicOrigin, enroll, readFlowPassword }) {
+export function registerInstruments(app, db, { publicOrigin, enroll, revoke, readFlowPassword }) {
   const hosted = Boolean(publicOrigin && enroll);
   const busy = new Set();
   function sameOrigin(req) {
@@ -122,6 +123,7 @@ export function registerInstruments(app, db, { publicOrigin, enroll, readFlowPas
       return { state, group: "flow" };
     } finally { busy.delete(sid); }
   }
+  if (hosted && revoke) registerWithdrawal(app, db, { revoke, busy, sameOrigin, issue });
   app.post("/api/instruments", async (req, reply) => {
     sameOrigin(req);
     const instrument = db.transaction(() => addInstrument(db, req.body, hosted)).immediate();

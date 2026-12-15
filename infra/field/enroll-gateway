@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
-# Issue only new FieldWater identities. Never expose the flow password over the enrollment socket.
+# Manage single FieldWater identities. Never expose the flow password over the enrollment socket.
 set -euo pipefail
 umask 077
 [[ $EUID == 0 && $# == 1 ]] || exit 2
 id=$1
 socket=false
+revoke=false
 if [[ $id == --socket ]]; then
     socket=true
-    IFS= read -r -t 3 -n 16 id
+    IFS= read -r -t 3 -n 17 id
+    if [[ $id == -* ]]; then
+        revoke=true
+        id=${id#-}
+    fi
     [[ $id =~ ^[0-9]{15}$ ]] || exit 2
 fi
 [[ $id =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$ && $id != field_bridge ]] || exit 2
@@ -18,14 +23,22 @@ if ! $socket; then install -d -m 700 "$vault"; fi
 exec 9>"$vault/.enroll.lock"
 flock -w 5 9
 # Read application-controlled SQLite only as the unprivileged API user.
-setpriv --reuid=fieldwater --regid=fieldwater --clear-groups /usr/bin/python3 -I - "$id" "$socket" 9>&- <<'PY'
+setpriv --reuid=fieldwater --regid=fieldwater --clear-groups /usr/bin/python3 -I - "$id" "$socket" "$revoke" 9>&- <<'PY'
 import sqlite3, sys
 with sqlite3.connect('file:/srv/field/shared/data/fieldwater.sqlite?mode=ro', uri=True) as db:
     db.execute("PRAGMA trusted_schema=OFF")
     query = """SELECT 1 FROM gateways g JOIN sensors s ON s.gateway_id=g.id
                JOIN protocol_profiles p ON p.sensor_id=s.id
                WHERE g.id=? AND g.transport='MQTT'"""
-    if sys.argv[2] == "true":
+    if sys.argv[3] == "true":
+        query = """SELECT 1 FROM unused_flow_registrations u
+                   JOIN mqtt_enrollments e USING(gateway_id,sensor_id)
+                   WHERE u.gateway_id=? AND e.state='failed' AND EXISTS (
+                     SELECT 1 FROM operation_audit a WHERE a.entity_id=u.gateway_id
+                     AND a.id=(SELECT MAX(id) FROM operation_audit WHERE entity_id=u.gateway_id)
+                     AND a.action='request_delete' AND a.entity_type='flow_registration'
+                     AND a.source='DELETE /api/instruments/:id')"""
+    elif sys.argv[2] == "true":
         query += """ AND s.type='electromagnetic_flow' AND p.version='flow-01'
                      AND p.parser_version='fieldwater-flow-rtu-v1'
                      AND p.id=(SELECT MAX(id) FROM protocol_profiles WHERE sensor_id=s.id)
@@ -39,6 +52,50 @@ secret=$vault/$id
 marker=$vault/.flow-$id
 group=$root/shared/private/flow-group
 [[ -f $broker/devices.passwd && -f $broker/devices.acl ]]
+# Only withdraw an exact, worker-issued group identity. Never remove a
+# standalone credential, an unknown ACL block or another device's permissions.
+if $revoke; then
+    if [[ -e $secret || ! -f $marker ]] || ! grep -Fxq flow "$marker"; then
+        printf 'retained\n'
+        exit 0
+    fi
+    stage=$(mktemp -d "$broker/.withdraw-XXXXXXXX")
+    trap 'rm -rf -- "$stage"' EXIT
+    for ext in passwd acl; do
+        cp -p "$broker/devices.$ext" "$stage/original.$ext"
+    done
+    awk -F: -v user="$id" '$1 "x" == user "x" { n++; next } { print } END { if(n!=1) exit 1 }' \
+        "$stage/original.passwd" > "$stage/passwd"
+    awk -v user="$id" '
+        $0 == "user " user {
+            n++
+            if (getline <= 0 || $0 != "topic read fieldwater/v1/gateways/" user "/down") exit 1
+            if (getline <= 0 || $0 != "topic write fieldwater/v1/gateways/" user "/up") exit 1
+            removed=1
+            next
+        }
+        removed && !/^user / { exit 1 }
+        { removed=0; print }
+        END { if(n!=1) exit 1 }
+    ' "$stage/original.acl" > "$stage/acl"
+    chgrp fieldbroker "$stage/passwd" "$stage/acl"
+    chmod 640 "$stage/passwd" "$stage/acl"
+    undo_withdrawal() {
+        trap - ERR
+        mv "$stage/original.acl" "$broker/devices.acl"
+        mv "$stage/original.passwd" "$broker/devices.passwd"
+        systemctl reload field-mqtt >/dev/null || true
+        exit 1
+    }
+    trap undo_withdrawal ERR
+    mv "$stage/acl" "$broker/devices.acl"
+    mv "$stage/passwd" "$broker/devices.passwd"
+    systemctl reload field-mqtt >/dev/null
+    rm -- "$marker"
+    trap - ERR
+    printf 'revoked\n'
+    exit 0
+fi
 if awk -F: -v user="$id" '$1 "x" == user "x" { found=1 } END { exit !found }' "$broker/devices.passwd"; then
     if $socket && [[ -f $marker ]] && grep -Fxq "user $id" "$broker/devices.acl"; then
         printf 'existing\n'

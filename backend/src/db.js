@@ -1,3 +1,4 @@
+import { migrateWithdrawal } from "./withdraw.js";
 import Database from "better-sqlite3";
 import { migrateOperations } from "./operations-schema.js";
 import { mkdirSync } from "node:fs";
@@ -166,6 +167,7 @@ const migrations = [
     );
     CREATE INDEX experiments_by_site ON experiment_sites(site_id);
   `),
+  migrateWithdrawal,
 ];
 
 export function openDatabase(file) {

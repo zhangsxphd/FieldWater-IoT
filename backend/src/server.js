@@ -1,7 +1,7 @@
 import { readAmapConfig } from "./amap.js";
 import { readFileSync } from "node:fs";
 import { openDatabase } from "./db.js";
-import { enrollGateway } from "./mqtt/enroll.js";
+import { enrollGateway, revokeGateway } from "./mqtt/enroll.js";
 import { startSubscriber } from "./mqtt/subscriber.js";
 import { buildApp } from "./app.js";
 import { evaluateAlarms } from "./alarms.js";
@@ -15,6 +15,7 @@ const db = openDatabase(
 const app = buildApp(db, {
   developmentUi: !publicOrigin, publicOrigin, login, amap: readAmapConfig(),
   readFlowPassword: () => readFileSync("/srv/field/shared/private/flow-group", "utf8").trim(),
+  revoke: revokeGateway,
   enroll: publicOrigin && process.env.FIELDWATER_MQTT_PASSWORD_FILE ? enrollGateway : undefined,
 });
 let subscriber;

@@ -9,11 +9,11 @@ const origin = "https://field.test";
 const meter = { id: "TEST-FM", imei: "012345678901234", type: "electromagnetic_flow", template: "flow-01" };
 const retry = "/api/instruments/TEST-FM/enroll";
 
-async function setup(t, enroll, hosted = true, readFlowPassword) {
+async function setup(t, enroll, hosted = true, readFlowPassword, revoke) {
   const db = openDatabase(":memory:");
   const password = randomBytes(24).toString("hex");
   const login = hosted ? await createLogin(password, "operator") : undefined;
-  const app = buildApp(db, { publicOrigin: hosted ? origin : undefined, login, logger: false, enroll, readFlowPassword });
+  const app = buildApp(db, { publicOrigin: hosted ? origin : undefined, login, logger: false, enroll, revoke, readFlowPassword });
   t.after(async () => { await app.close(); db.close(); });
   const headers = {};
   if (hosted) {
@@ -25,7 +25,9 @@ async function setup(t, enroll, hosted = true, readFlowPassword) {
   const post = (payload = meter, url = "/api/instruments", extra = {}) =>
     app.inject({ method: "POST", url, payload, headers: { ...headers, ...extra } });
   const detail = async () => (await app.inject({ url: "/api/devices/TEST-FM", headers })).json();
-  return { db, post, detail };
+  const remove = (payload = { imei: meter.imei, confirm: meter.imei.slice(-4) }, extra = {}) =>
+    app.inject({ method: "DELETE", url: "/api/instruments/" + meter.id, payload, headers: { ...headers, ...extra } });
+  return { db, post, detail, remove };
 }
 
 test("single meter registration requires explicit hosted login, origin and template, issues once without seeding telemetry", async t => {
@@ -135,4 +137,83 @@ test("profile failure rolls back gateway, instrument and audits, local mode neve
   assert.equal((await post()).json().mqtt, null);
   assert.equal((await post({}, retry)).statusCode, 404);
   assert.equal(calls, 0);
+});
+
+test("withdrawing an unused meter requires login, same origin and exact binding; the original profile is archived", async t => {
+  const revoked = [];
+  const { db, post, remove } = await setup(t, async () => "issued", true, null, async imei => {
+    revoked.push(imei);
+    return "revoked";
+  });
+  await post();
+  await post({ ...meter, id: "OTHER", imei: "012345678901235" });
+  const profile = db.prepare("SELECT * FROM protocol_profiles WHERE sensor_id=?").get(meter.id);
+  assert.throws(() => db.prepare("DELETE FROM protocol_profiles WHERE id=?").run(profile.id), /immutable/);
+  assert.equal((await remove(undefined, { cookie: "" })).statusCode, 401);
+  assert.equal((await remove(undefined, { origin: "" })).statusCode, 403);
+  assert.equal((await remove({ imei: meter.imei, confirm: "1111" })).statusCode, 400);
+  assert.equal((await remove({ imei: "012345678901235", confirm: "1235" })).statusCode, 409);
+  assert.deepEqual(revoked, []);
+  assert.equal((await remove()).statusCode, 200);
+  assert.equal((await remove()).statusCode, 404);
+  assert.deepEqual(revoked, [meter.imei]);
+  for (const table of ["gateways","sensors","protocol_profiles","mqtt_enrollments"])
+    assert.equal(db.prepare("SELECT COUNT(*) FROM " + table).pluck().get(), 1);
+  assert.deepEqual(db.pragma("foreign_key_check"), []);
+  const archive = JSON.parse(db.prepare("SELECT before_json FROM operation_audit WHERE action='delete'").pluck().get());
+  assert.deepEqual(archive.profile, profile);
+  assert.equal(archive.gateway.id, meter.imei);
+  assert.equal(archive.sensor.id, meter.id);
+  assert.equal((await post()).statusCode, 201);
+  assert.throws(() => db.prepare("DELETE FROM protocol_profiles WHERE sensor_id=?").run(meter.id), /immutable/);
+});
+
+test("withdrawal refuses gateway-only raw evidence, shared gateways, and saved nameplates before revocation", async t => {
+  let called = false;
+  const { db, post, remove } = await setup(t, async () => "issued", true, null, async () => { called = true; });
+  await post();
+  db.prepare("INSERT INTO sensors(id,name,type,gateway_id) VALUES('shared','test','rainfall',?)").run(meter.imei);
+  assert.equal((await remove()).statusCode, 409);
+  db.exec("DELETE FROM sensors WHERE id='shared'");
+  db.prepare("INSERT INTO nameplates(sensor_id,title,published) VALUES(?,'draft',0)").run(meter.id);
+  assert.equal((await remove()).statusCode, 409);
+  db.exec("DELETE FROM nameplates");
+  db.prepare(`INSERT INTO telemetry_raw(gateway_id,raw_payload,received_at,transport,source,parse_status)
+    VALUES(?,X'00',CURRENT_TIMESTAMP,'mqtt','test','rejected')`).run(meter.imei);
+  assert.equal((await remove()).statusCode, 409);
+  assert.equal(called, false);
+  assert.equal(db.prepare("SELECT state FROM mqtt_enrollments").pluck().get(), "issued");
+});
+
+test("revocation errors or concurrent evidence keep the registration and recover access without deleting data", async t => {
+  let release, entered, calls = 0;
+  const started = new Promise(resolve => { entered = resolve; });
+  const { db, post, remove } = await setup(t, async () => "existing", true, null, async () => {
+    if (++calls === 1) throw Error("private error");
+    entered();
+    return new Promise(resolve => { release = resolve; });
+  });
+  await post();
+  const failed = await remove();
+  assert.equal(failed.statusCode, 409);
+  assert.doesNotMatch(failed.body, /private error/);
+  const pending = remove().then(r => r.statusCode);
+  await started;
+  assert.equal((await remove()).statusCode, 409);
+  assert.equal((await post({}, retry)).statusCode, 409);
+  db.prepare("INSERT INTO device_events(gateway_id,event_type,occurred_at) VALUES(?,'heartbeat',CURRENT_TIMESTAMP)").run(meter.imei);
+  release("revoked");
+  assert.equal(await pending, 409);
+  assert.equal(db.prepare("SELECT state FROM mqtt_enrollments").pluck().get(), "existing");
+  assert.equal(db.prepare("SELECT count(*) FROM device_events").pluck().get(), 1);
+  assert.equal(db.prepare("SELECT count(*) FROM operation_audit WHERE action='delete'").pluck().get(), 0);
+});
+
+test("legacy credentials are left intact without attempting group reissue", async t => {
+  let issued = 0;
+  const { db, post, remove } = await setup(t, async () => { issued++; return "issued"; }, true, null, async () => "retained");
+  await post();
+  assert.equal((await remove()).statusCode, 409);
+  assert.equal(issued, 1);
+  assert.equal(db.prepare("SELECT state FROM mqtt_enrollments").pluck().get(), "issued");
 });

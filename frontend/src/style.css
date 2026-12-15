@@ -1241,3 +1241,8 @@ summary {
   .equipment-dialog header { padding: 10px 15px; }
   .equipment-dialog form.form-grid { grid-template-columns: minmax(0, 1fr); padding: 15px; gap: 12px; }
 }
+.row-actions .withdraw-button { color: #a1382b; }
+.withdraw-flow { padding: 20px; display: grid; gap: 16px; overflow-wrap: anywhere; }
+.withdraw-flow p { margin: 0; line-height: 1.6; }
+.withdraw-flow label { display: grid; gap: 8px; }
+.withdraw-flow .danger { background: #a1382b; border-color: #a1382b; color: white; }

@@ -56,6 +56,45 @@ function EquipmentDialog({ title, saving, close, children }) {
   );
 }
 
+function DeleteFlow({ target, close, done }) {
+  const [confirm, setConfirm] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const { id, imei } = target;
+  async function remove(event) {
+    event.preventDefault();
+    if (saving || confirm !== imei.slice(-4)) return;
+    setSaving(true);
+    try {
+      await api("/instruments/" + encodeURIComponent(id), {
+        method: "DELETE", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imei, confirm }),
+      });
+      done();
+    } catch (e) {
+      setError(e.message);
+      setSaving(false);
+    }
+  }
+  return (
+    <EquipmentDialog title="删除流量计" saving={saving} close={close}>
+      <form className="withdraw-flow" onSubmit={remove}>
+        <strong>{id} · IMEI {imei}</strong>
+        <p>将删除这台流量计和它独占的网关，撤销田水智联的接入权限。已收到报文或已关联业务记录的设备不能删除。</p>
+        <label>输入 IMEI 末四位确认
+          <input inputMode="numeric" autoComplete="off" maxLength={4} value={confirm}
+            onChange={event => setConfirm(event.target.value)} />
+        </label>
+        {error && <p className="error" role="alert">{error}</p>}
+        <footer>
+          <button type="button" disabled={saving} onClick={close}>取消</button>
+          <button className="danger" disabled={saving || confirm !== imei.slice(-4)}>{saving ? "删除中…" : "确认删除"}</button>
+        </footer>
+      </form>
+    </EquipmentDialog>
+  );
+}
+
 export default function Equipment() {
   const { filters, to, search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
@@ -70,6 +109,7 @@ export default function Equipment() {
   const choices = search ? registration : gateways;
   const adding = tab === "sensors" && params.get("add") === "1";
   const data = tab === "gateways" ? gateways : sensors;
+  const [removal, setRemoval] = useState(null);
   const [editor, setEditor] = useState(null),
     [error, setError] = useState(""),
     [saving, setSaving] = useState(false),
@@ -143,6 +183,12 @@ export default function Equipment() {
       {adding && <AddInstrument close={() => changeTab("sensors")}
         reload={() => { gateways.reload(); sensors.reload(); }}
         shared={choices.data?.length ? () => { changeTab("sensors"); setEditor({}); } : null} />}
+      {removal && <DeleteFlow target={removal} close={() => setRemoval(null)} done={() => {
+        setRemoval(null);
+        setNotice("已删除流量计 " + removal.id + " 和独占网关，本站接入权限已撤销。");
+        gateways.reload();
+        sensors.reload();
+      }} />}
       {notice && (
         <p className="success" role="status">
           {notice}
@@ -373,6 +419,12 @@ export default function Equipment() {
                                 >
                                   修改
                                 </button>
+                                {hosted && (tab === "gateways" ? r.flow_sensor : r.flow) && (
+                                  <button className="withdraw-button" onClick={() => {
+                                    setNotice("");
+                                    setRemoval(tab === "gateways" ? { id: r.flow_sensor, imei: r.id } : { id: r.id, imei: r.gateway_id });
+                                  }}>删除</button>
+                                )}
                                 <Link
                                   to={
                                     "/diagnostics?" +

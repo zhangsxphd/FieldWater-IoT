@@ -30,7 +30,7 @@ function objectBody(body) {
     fail("请求必须为 JSON 对象");
   return body;
 }
-export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, readFlowPassword, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, revoke, readFlowPassword, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
@@ -70,7 +70,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }
-  registerInstruments(app, db, { publicOrigin, enroll, readFlowPassword });
+  registerInstruments(app, db, { publicOrigin, enroll, revoke, readFlowPassword });
   registerPlates(app, db);
   registerAmap(app, amap);
   app.get("/api/mqtt/status", async () => ({
