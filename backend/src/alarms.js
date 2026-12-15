@@ -1,4 +1,5 @@
 import { health } from "./mqtt/dtu.js";
+import { alarmScope } from "./scope.js";
 import { gateways, sensors } from "./status.js";
 import { text, fail } from "./validation.js";
 import { recordAudit } from "./audit.js";
@@ -120,8 +121,9 @@ export function evaluateAlarms(db, now = Date.now()) {
 }
 
 export function listAlarms(db, query = {}, now = Date.now()) {
+  const { sql, params } = alarmScope(db, query, now);
   evaluateAlarms(db, now);
-  const clauses = [], params = [];
+  const clauses = sql ? [sql] : [];
   if (query.status && !["open", "acknowledged", "resolved"].includes(query.status)) fail("告警状态无效");
   for (const field of ["sensor_id", "gateway_id", "status"])
     if (query[field]) { clauses.push(`${field}=?`); params.push(query[field]); }

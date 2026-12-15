@@ -6,7 +6,7 @@ import { reportedPosition } from "./reported-position.js";
 
 // One read snapshot for the map, active installations and recent observations.
 // A marker can outlive an installation. Never transfer its coordinates to a later one.
-export function fieldOverview(db, requested, time) {
+export function fieldOverview(db, requested, time, { rows, plotId, strict = false } = {}) {
   const at = new Date(time).toISOString();
   const experiments = db
     .prepare(
@@ -17,7 +17,7 @@ export function fieldOverview(db, requested, time) {
     .all();
   if (requested !== undefined) id(requested, "试验编号");
   const experiment =
-    experiments.find((e) => e.id === requested) ?? experiments[0];
+    experiments.find((e) => e.id === requested) ?? (strict ? null : experiments[0]);
   if (!experiment) return { at, experiments, map: null, stations: [] };
   const map = readMap(db, experiment.id);
   const fields = new Map(
@@ -33,9 +33,9 @@ export function fieldOverview(db, requested, time) {
     )
     .all(experiment.id, at, at)
     // A shared gauge can stand at the field edge, outside the drawn plots.
-    .filter((i) => i.type === "rainfall" || fields.has(i.plot_id));
+    .filter(i => (!plotId || i.plot_id === plotId) && (i.type === "rainfall" || fields.has(i.plot_id)));
   const devices = new Map(
-    active.length ? sensors(db, time).map((d) => [d.id, d]) : [],
+    active.length ? (rows ?? sensors(db, time)).map((d) => [d.id, d]) : [],
   );
   const recent =
     db.prepare(`SELECT m.measured_at,m.value,m.raw_id,m.semantics,m.source

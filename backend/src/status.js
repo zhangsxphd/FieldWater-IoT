@@ -38,13 +38,16 @@ export function gateways(db, now = Date.now()) {
 }
 // Data freshness belongs to a metric. A healthy sibling never certifies a
 // missing/invalid required metric, and arrival time never replaces device time.
-export function sensors(db, now = Date.now(), { readings = false } = {}) {
-  const gatewayMap = new Map(gateways(db, now).map((g) => [g.id, g]));
+export function sensors(db, now = Date.now(), { readings = false, gatewayRows = gateways(db, now), sensorIds, installations } = {}) {
+  // A current installation never inherits a previous plot's measurements.
+  // A device-only commissioning preview stays separate from trusted data.
+  const clock = installations ? "AND m.measured_at>=? AND m.measured_at<=?" : "";
+  const gatewayMap = new Map(gatewayRows.map((g) => [g.id, g]));
   const valid = db.prepare(
-    `SELECT m.* FROM telemetry_measurements m WHERE m.sensor_id=? AND ${trustedMeasurement()} ORDER BY COALESCE(m.measured_at,m.received_at) DESC,m.id DESC LIMIT 1`,
+    `SELECT m.* FROM telemetry_measurements m WHERE m.sensor_id=? AND ${trustedMeasurement()} ${clock} ORDER BY COALESCE(m.measured_at,m.received_at) DESC,m.id DESC LIMIT 1`,
   );
   const validMetric = db.prepare(
-    `SELECT m.*,r.profile_id FROM telemetry_measurements m JOIN telemetry_raw r ON r.id=m.raw_id WHERE m.sensor_id=? AND m.measurement_code=? AND m.unit=? AND ${trustedMeasurement()} ORDER BY COALESCE(m.measured_at,m.received_at) DESC,m.id DESC LIMIT 1`,
+    `SELECT m.*,r.profile_id FROM telemetry_measurements m JOIN telemetry_raw r ON r.id=m.raw_id WHERE m.sensor_id=? AND m.measurement_code=? AND m.unit=? AND ${trustedMeasurement()} ${clock} ORDER BY COALESCE(m.measured_at,m.received_at) DESC,m.id DESC LIMIT 1`,
   );
   const attemptedMetric = db.prepare(
     `SELECT m.*,r.profile_id,r.gateway_id,r.transport,r.parse_status,r.flow_request,
@@ -52,15 +55,16 @@ export function sensors(db, now = Date.now(), { readings = false } = {}) {
       FROM telemetry_measurements m JOIN telemetry_raw r ON r.id=m.raw_id
       LEFT JOIN telemetry_raw f ON f.id=r.flow_first_raw_id AND f.parse_status='parsed'
         AND f.sensor_id=r.sensor_id AND f.gateway_id=r.gateway_id AND f.profile_id=r.profile_id
-      WHERE m.sensor_id=? AND m.measurement_code=? AND m.unit=? ORDER BY m.received_at DESC,m.id DESC LIMIT 1`,
+      WHERE m.sensor_id=? AND m.measurement_code=? AND m.unit=? ${installations ? "AND COALESCE(m.measured_at,m.received_at)>=? AND COALESCE(m.measured_at,m.received_at)<=?" : ""} ORDER BY m.received_at DESC,m.id DESC LIMIT 1`,
   );
   const series = db.prepare("SELECT DISTINCT measurement_code,unit FROM telemetry_measurements WHERE sensor_id=?");
   const lastAttempt = db.prepare(
-    `SELECT * FROM telemetry_raw WHERE sensor_id=? AND gateway_id=? AND communication_quality='verified' AND parse_status NOT IN ('duplicate','rejected','pending') ORDER BY received_at DESC,id DESC LIMIT 1`,
+    `SELECT * FROM telemetry_raw WHERE sensor_id=? AND gateway_id=? AND communication_quality='verified' AND parse_status NOT IN ('duplicate','rejected','pending') ${installations ? 'AND received_at>=? AND received_at<=?' : ''} ORDER BY received_at DESC,id DESC LIMIT 1`,
   );
-  return db.prepare("SELECT * FROM sensors ORDER BY id").all().map((row) => {
-    const gateway = gatewayMap.get(row.gateway_id), latest = valid.get(row.id),
-      attempt = lastAttempt.get(row.id, row.gateway_id), profile = listProfiles(db, row.id)[0];
+  return db.prepare("SELECT * FROM sensors ORDER BY id").all().filter(row => !sensorIds || sensorIds.has(row.id)).map((row) => {
+    const times = installations ? [installations.get(row.id).start_at, new Date(now).toISOString()] : [];
+    const gateway = gatewayMap.get(row.gateway_id), latest = valid.get(row.id, ...times),
+      attempt = lastAttempt.get(row.id, row.gateway_id, ...times), profile = listProfiles(db, row.id)[0];
     const grouped = gateway.flow_sensor === row.id && gateway.sensor_count === 1 &&
       gateway.transport === "MQTT" && row.type === "electromagnetic_flow" &&
       profile?.version === "flow-01" && profile.parser_version === flowParser;
@@ -71,8 +75,8 @@ export function sensors(db, now = Date.now(), { readings = false } = {}) {
       if (!metricMap.has(key)) metricMap.set(key, metric);
     }
     const metrics = [...metricMap.values()].map((metric) => {
-      const good = validMetric.get(row.id, metric.measurement_code, metric.unit);
-      const last = attemptedMetric.get(row.id, metric.measurement_code, metric.unit);
+      const good = validMetric.get(row.id, metric.measurement_code, metric.unit, ...times);
+      const last = attemptedMetric.get(row.id, metric.measurement_code, metric.unit, ...times);
       const configured = metric.freshness_seconds ?? row.freshness_seconds;
       const freshness = grouped && gateway.flow_interval && configured != null ?
         Math.max(configured, gateway.flow_interval * 60 + 60) : configured;

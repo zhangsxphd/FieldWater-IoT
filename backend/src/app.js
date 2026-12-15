@@ -10,7 +10,9 @@ import { registerTelemetryRoutes } from "./telemetry-api.js";
 import { recordAudit } from "./audit.js";
 import { gateways, sensors } from "./status.js";
 import { trustedMeasurement } from "./quality.js";
-import { history, rawRecords, events } from "./queries.js";
+import { scoped } from "./scope.js";
+import { inventory, overview, summarize } from "./dashboard.js";
+import { availableSeries, latestInScope, history, rawRecords, events } from "./queries.js";
 import { fail, text, id, seconds } from "./validation.js";
 
 const types = ["water_level", "electromagnetic_flow", "rainfall"];
@@ -28,15 +30,6 @@ function objectBody(body) {
     fail("请求必须为 JSON 对象");
   return body;
 }
-function groupCount(rows, key, values) {
-  return {
-    total: rows.length,
-    ...Object.fromEntries(
-      values.map((v) => [v, rows.filter((r) => r[key] === v).length]),
-    ),
-  };
-}
-
 export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, readFlowPassword, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
@@ -85,7 +78,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     last_received_at: db.prepare("SELECT MAX(received_at) AS at FROM telemetry_raw WHERE mqtt_topic IS NOT NULL").get().at,
     configured_gateways: db.prepare("SELECT COUNT(*) AS n FROM gateways WHERE transport='MQTT'").get().n,
   }));
-  app.get("/api/gateways", async () => gateways(db, now()));
+  app.get("/api/gateways", async req => scoped(req.query) ? inventory(db, req.query, now()).network : gateways(db, now()));
   app.get("/api/gateways/:id", async (req) => {
     const gateway = gateways(db, now()).find((g) => g.id === req.params.id);
     if (!gateway) fail("网关不存在", 404);
@@ -134,7 +127,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     return { id: old.id };
   });
   for (const url of ["/api/devices", "/api/sensors"])
-    app.get(url, async () => sensors(db, now()));
+    app.get(url, async req => scoped(req.query) ? inventory(db, req.query, now(), { historical: req.query.history === "1" }).rows : sensors(db, now()));
   app.post("/api/devices", async (req, reply) => {
     const b = objectBody(req.body),
       sid = id(b.id, "传感器编号"),
@@ -191,53 +184,23 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     })();
     return { id: old.id };
   });
-  const readOverview = db.transaction((experiment) => fieldOverview(db, experiment, now()));
-  app.get("/api/dashboard/field", async (req, reply) => {
-    reply.header("Cache-Control", "no-store");
-    return { ...readOverview(req.query.experiment_id), amap_enabled: Boolean(amap) };
-  });
+  const readOverview = db.transaction(q => overview(db, q, now(), amap));
+  const readField = db.transaction(experiment => fieldOverview(db, experiment, now()));
+  for (const route of ["/api/dashboard/overview", "/api/dashboard/field"]) {
+    app.get(route, async (req, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const q = req.query;
+      if (route.endsWith("/overview") || q.overview === "1" || q.site_id || q.plot_id) return readOverview(q);
+      return { ...readField(q.experiment_id), amap_enabled: Boolean(amap) };
+    });
+  }
   app.get("/api/dashboard/readings", async (req, reply) => {
     reply.header("Cache-Control", "no-store");
-    return sensors(db, now(), { readings: true });
+    return inventory(db, req.query, now(), { readings: true }).rows;
   });
-  app.get("/api/dashboard/summary", async () => {
-    const gs = gateways(db, now()),
-      ss = sensors(db, now());
-    const gatewayCounts = groupCount(gs, "status", [
-      "pending",
-      "online",
-      "offline",
-      "communication_error",
-      "timeout_unconfigured",
-    ]);
-    return {
-      gateways: {
-        ...gatewayCounts,
-        online_rate: gs.length ? gatewayCounts.online / gs.length : null,
-      },
-      sensors: groupCount(ss, "data_status", [
-        "no_data",
-        "fresh",
-        "stale",
-        "invalid_data",
-        "unverified",
-        "freshness_unconfigured",
-      ]),
-      last_received_at: db
-        .prepare(
-          `SELECT MAX(m.received_at) value FROM telemetry_measurements m WHERE ${trustedMeasurement()}`,
-        )
-        .get().value,
-    };
-  });
-  app.get("/api/telemetry/series", async () =>
-    db
-      .prepare(
-        `SELECT DISTINCT m.sensor_id,s.name AS sensor_name,m.measurement_code,m.unit FROM telemetry_measurements m JOIN sensors s ON s.id=m.sensor_id WHERE ${trustedMeasurement()} ORDER BY m.sensor_id,m.measurement_code,m.unit`,
-      )
-      .all(),
-  );
-  app.get("/api/telemetry/latest", async () =>
+  app.get("/api/dashboard/summary", async req => summarize(db, inventory(db, req.query, now())));
+  app.get("/api/telemetry/series", async req => availableSeries(db, req.query));
+  app.get("/api/telemetry/latest", async req => scoped(req.query) ? latestInScope(db, req.query) :
     db
       .prepare(
         `SELECT m.*,s.name AS sensor_name,s.gateway_id,r.transport,r.device_timestamp FROM telemetry_measurements m JOIN sensors s ON s.id=m.sensor_id JOIN telemetry_raw r ON r.id=m.raw_id

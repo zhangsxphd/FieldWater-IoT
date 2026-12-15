@@ -155,6 +155,17 @@ const migrations = [
       minimum_mv INTEGER NOT NULL, since_raw_id INTEGER NOT NULL
     );
   `),
+  // Additive only. Earlier releases can still use every original table.
+  (db) => db.exec(`
+    CREATE TABLE sites (
+      id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, created_at TEXT NOT NULL
+    );
+    CREATE TABLE experiment_sites (
+      experiment_id TEXT PRIMARY KEY REFERENCES experiments(id),
+      site_id TEXT NOT NULL REFERENCES sites(id)
+    );
+    CREATE INDEX experiments_by_site ON experiment_sites(site_id);
+  `),
 ];
 
 export function openDatabase(file) {

@@ -11,7 +11,7 @@ function exportSnapshot(db, query, mode) {
   return db.transaction(() => {
     const result = history(db, query, false);
     const summary = query.sensor_id && query.measurement_code && query.unit ? statistics(db, query) : null;
-    const filters = Object.fromEntries(['sensor_id','measurement_code','unit','experiment_id','plot_id','from','to','order'].map(k => [k, query[k] || null]));
+    const filters = Object.fromEntries(['sensor_id','measurement_code','unit','site_id','experiment_id','plot_id','from','to','order'].map(k => [k, query[k] || null]));
     filters.time_basis = result.time_basis;
     filters.order ||= 'desc';
     return {
@@ -65,7 +65,7 @@ export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now
     const fields = ['sensor_id','sensor_name','gateway_id','measurement_code','value','unit','semantics','measured_at','received_at',
       'communication_quality','protocol_quality','value_quality','time_quality','source','transport','raw_id','profile_id','profile_snapshot',
       'experiment_id','experiment_name','plot_id','plot_name','treatment','installation_id','installation_start_at','installation_end_at',
-      'query_time_basis','query_from','query_to','query_generated_at'];
+      'query_time_basis','query_from','query_to','query_generated_at','site_id','site_name'];
     const cell = value => `"${(typeof value === 'string' ? value.replace(/^[=+@\t\r-]/, "'$&") : String(value ?? '')).replaceAll('"','""')}"`;
     return reply.type('text/csv; charset=utf-8').header('Content-Disposition','attachment; filename="' + filePrefix + '-history.csv"')
       .send('\uFEFF' + [fields.join(','), ...rows.map(row => {

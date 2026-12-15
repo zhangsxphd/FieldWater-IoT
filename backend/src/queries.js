@@ -6,7 +6,8 @@ const measurementFrom = `FROM telemetry_measurements m
   JOIN sensors s ON s.id=m.sensor_id JOIN telemetry_raw r ON r.id=m.raw_id
   LEFT JOIN sensor_installations i ON i.sensor_id=m.sensor_id AND m.measured_at IS NOT NULL
     AND m.measured_at>=i.start_at AND (i.end_at IS NULL OR m.measured_at<i.end_at)
-  LEFT JOIN plots p ON p.id=i.plot_id LEFT JOIN experiments x ON x.id=p.experiment_id`;
+  LEFT JOIN plots p ON p.id=i.plot_id LEFT JOIN experiments x ON x.id=p.experiment_id
+  LEFT JOIN experiment_sites es ON es.experiment_id=x.id LEFT JOIN sites b ON b.id=es.site_id`;
 
 export function measurementScope(query, { trusted = true, omitTime = false } = {}) {
   const timeBasis = query.time_basis || "received_at";
@@ -16,9 +17,9 @@ export function measurementScope(query, { trusted = true, omitTime = false } = {
   if (timeBasis === "measured_at" && !omitTime) clauses.push("m.measured_at IS NOT NULL");
   for (const [key, column] of [
     ["sensor_id", "m.sensor_id"], ["measurement_code", "m.measurement_code"],
-    ["unit", "m.unit"], ["experiment_id", "x.id"], ["plot_id", "p.id"],
+    ["unit", "m.unit"], ["site_id", "es.site_id"], ["experiment_id", "x.id"], ["plot_id", "p.id"],
   ]) {
-    if (query[key] !== undefined && query[key] !== "") {
+    if (query[key] != null && query[key] !== "") {
       if (typeof query[key] !== "string" || query[key].length > 2000) fail("筛选参数无效");
       clauses.push(`${column} = ?`); params.push(query[key]);
     }
@@ -31,7 +32,26 @@ export function measurementScope(query, { trusted = true, omitTime = false } = {
 const selectedColumns = `m.*,s.name AS sensor_name,s.gateway_id,r.transport,r.device_timestamp,
   r.profile_id,r.profile_snapshot,i.id AS installation_id,i.start_at AS installation_start_at,
   i.end_at AS installation_end_at,p.id AS plot_id,p.name AS plot_name,p.treatment,
-  x.id AS experiment_id,x.name AS experiment_name`;
+  x.id AS experiment_id,x.name AS experiment_name,es.site_id,b.name AS site_name`;
+
+export function availableSeries(db, query) {
+  const { params, where } = measurementScope(query);
+  return db.prepare(`SELECT DISTINCT m.sensor_id,s.name AS sensor_name,m.measurement_code,m.unit
+    ${measurementFrom} ${where} ORDER BY m.sensor_id,m.measurement_code,m.unit`).all(...params);
+}
+
+export function latestInScope(db, query) {
+  const { where, params } = measurementScope(query);
+  return db.prepare(`SELECT * FROM (SELECT ${selectedColumns}, ROW_NUMBER() OVER (
+    PARTITION BY m.sensor_id,m.measurement_code,m.unit
+    ORDER BY COALESCE(m.measured_at,m.received_at) DESC,m.id DESC) AS seq
+    ${measurementFrom} ${where}) WHERE seq=1 ORDER BY received_at DESC`)
+    .all(...params).map(({ seq, ...row }) => row);
+}
+
+export function lastReceipt(db, { where, params }) {
+  return db.prepare(`SELECT MAX(m.received_at) value ${measurementFrom} ${where}`).get(...params).value;
+}
 
 export function history(db, query, paginated = true) {
   const { params, where, timeBasis } = measurementScope(query);

@@ -1,3 +1,4 @@
+import { assignSite, resolveScope } from "./scope.js";
 import { id, text, fail } from "./validation.js";
 import { parseIsoTime } from "./quality.js";
 import { recordAudit } from "./audit.js";
@@ -15,9 +16,12 @@ export function positiveId(value) {
   if (!/^[1-9]\d*$/.test(String(value)) || !Number.isSafeInteger(Number(value))) fail("记录编号无效");
   return Number(value);
 }
-export function listExperiments(db) {
-  return db.prepare(`SELECT e.*,(SELECT COUNT(*) FROM plots p WHERE p.experiment_id=e.id) AS plot_count
-    FROM experiments e ORDER BY e.id`).all();
+export function listExperiments(db, query = {}) {
+  const { site_id, experiment_id } = resolveScope(db, query);
+  return db.prepare(`SELECT e.*,es.site_id,b.name AS site_name,(SELECT COUNT(*) FROM plots p WHERE p.experiment_id=e.id) AS plot_count
+    FROM experiments e LEFT JOIN experiment_sites es ON es.experiment_id=e.id LEFT JOIN sites b ON b.id=es.site_id
+    WHERE (@site_id IS NULL OR es.site_id=@site_id) AND (@experiment_id IS NULL OR e.id=@experiment_id)
+    ORDER BY e.id`).all({ site_id, experiment_id });
 }
 export function createExperiment(db, input) {
   const b = objectBody(input), row = { id: id(b.id, "试验编号"), name: text(b.name, "试验名称", true),
@@ -25,15 +29,17 @@ export function createExperiment(db, input) {
   return db.transaction(() => {
     db.prepare("INSERT INTO experiments (id,name,description,created_at) VALUES (?,?,?,?)")
       .run(row.id, row.name, row.description, row.created_at);
+    if (b.site_id) row.site_id = assignSite(db, row.id, b.site_id).site_id;
     recordAudit(db, { action: "create", entityType: "experiment", entityId: row.id,
       after: row, source: "/api/experiments" });
     return row;
   })();
 }
 export function listPlots(db, query = {}) {
-  return db.prepare(`SELECT p.*,e.name AS experiment_name FROM plots p JOIN experiments e ON e.id=p.experiment_id
-    ${query.experiment_id ? "WHERE p.experiment_id=?" : ""} ORDER BY p.id`)
-    .all(...(query.experiment_id ? [query.experiment_id] : []));
+  return db.prepare(`SELECT p.*,e.name AS experiment_name,es.site_id FROM plots p JOIN experiments e ON e.id=p.experiment_id
+    LEFT JOIN experiment_sites es ON es.experiment_id=e.id
+    WHERE (@site_id IS NULL OR es.site_id=@site_id) AND (@experiment_id IS NULL OR e.id=@experiment_id)
+    AND (@plot_id IS NULL OR p.id=@plot_id) ORDER BY p.id`).all(resolveScope(db, query));
 }
 export function createPlot(db, input) {
   const b = objectBody(input), row = { id: id(b.id, "小区编号"),
@@ -57,6 +63,10 @@ export function listInstallations(db, query = {}) {
   for (const field of ["sensor_id", "plot_id"])
     if (query[field]) { clauses.push(`i.${field}=?`); params.push(query[field]); }
   if (query.experiment_id) { clauses.push("p.experiment_id=?"); params.push(query.experiment_id); }
+  if (query.site_id) {
+    clauses.push("e.id IN (SELECT experiment_id FROM experiment_sites WHERE site_id=?)");
+    params.push(id(query.site_id, "基地编号"));
+  }
   return db.prepare(`${installationSelect} ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}
     ORDER BY i.start_at DESC,i.id DESC`).all(...params);
 }

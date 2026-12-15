@@ -1,3 +1,4 @@
+import { listSites, createSite, assignSite } from "./scope.js";
 import { readMap, saveMap, saveSite } from "./field-map.js";
 import { createExperiment, listExperiments, createPlot, listPlots,
   createInstallation, listInstallations, closeInstallation } from "./research.js";
@@ -5,7 +6,13 @@ import { listAlarms, acknowledgeAlarm, addAlarmNote } from "./alarms.js";
 import { listAudit } from "./audit.js";
 
 export function registerOperationsRoutes(app, db, now = Date.now) {
-  app.get("/api/experiments", async () => listExperiments(db));
+  app.get("/api/sites", async () => listSites(db));
+  app.post("/api/sites", async (req, reply) => reply.code(201).send(createSite(db, req.body)));
+  app.post("/api/experiments/:id/site", async req => assignSite(db, req.params.id, req.body?.site_id));
+  app.get("/api/scope", async () => db.transaction(() => ({
+    sites: listSites(db), experiments: listExperiments(db), plots: listPlots(db),
+  }))());
+  app.get("/api/experiments", async req => listExperiments(db, req.query));
   app.post("/api/experiments", async (req, reply) => reply.code(201).send(createExperiment(db, req.body)));
   app.get("/api/experiments/:id/map", async req => readMap(db, req.params.id));
   app.put("/api/experiments/:id/map", async req => saveMap(db, req.params.id, req.body));
