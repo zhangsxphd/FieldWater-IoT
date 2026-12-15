@@ -1,5 +1,5 @@
 import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
-import FlowGroup from "../components/FlowGroup.jsx";
+import MeterGroups from "../components/MeterGroups.jsx";
 import React, { useContext, useState } from "react";
 import MqttStatus from "../components/MqttStatus.jsx";
 import { DemoRainExercise } from "../components/DemoWorkspace.jsx";
@@ -266,7 +266,7 @@ export function Settings() {
     sensors = useData("/devices");
   return (
     <>
-      {hosted && <FlowGroup />}
+      {hosted && <MeterGroups />}
       {!demo && <MqttStatus />}
       <Panel title="当前运行能力">
         <div className="settings-row">

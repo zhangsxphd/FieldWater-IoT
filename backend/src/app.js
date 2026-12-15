@@ -13,7 +13,7 @@ import { trustedMeasurement } from "./quality.js";
 import { scoped } from "./scope.js";
 import { inventory, overview, summarize } from "./dashboard.js";
 import { availableSeries, latestInScope, history, rawRecords, events } from "./queries.js";
-import { fail, text, id, seconds } from "./validation.js";
+import { fail, text, id, instrumentId, seconds } from "./validation.js";
 
 const types = ["water_level", "electromagnetic_flow", "rainfall"];
 const gatewayFields = [
@@ -30,11 +30,12 @@ function objectBody(body) {
     fail("请求必须为 JSON 对象");
   return body;
 }
-export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, revoke, readFlowPassword, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
+export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll, revoke, readFlowPassword, readRainPassword, amap = null, logger = true, mode = "live", now = Date.now } = {}) {
   if (mode === "demo" && !db.memory) throw new Error("Demo requires an in-memory database");
   const app = Fastify({ logger, bodyLimit: 65536 });
   app.decorate("mqtt", null);
   app.decorate("readFlowNow", null);
+  app.decorate("readRainNow", null);
   app.decorate("dtuSend", null);
   app.setErrorHandler((error, req, reply) => {
     if (
@@ -70,7 +71,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
   } else {
     app.get("/api/health", async () => ({ status: "ok", mode }));
   }
-  registerInstruments(app, db, { publicOrigin, enroll, revoke, readFlowPassword });
+  registerInstruments(app, db, { publicOrigin, enroll, revoke, readFlowPassword, readRainPassword });
   registerPlates(app, db);
   registerAmap(app, amap);
   app.get("/api/mqtt/status", async () => ({
@@ -130,15 +131,15 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     app.get(url, async req => scoped(req.query) ? inventory(db, req.query, now(), { historical: req.query.history === "1" }).rows : sensors(db, now()));
   app.post("/api/devices", async (req, reply) => {
     const b = objectBody(req.body),
-      sid = id(b.id, "传感器编号"),
+      sid = instrumentId(b.id),
       gid = id(b.gateway_id, "网关编号");
     if ("timeout_seconds" in b || "transport" in b)
       fail("网关通信设置请在网关管理中修改");
     if (!types.includes(b.type)) fail("传感器类型无效");
     if (!db.prepare("SELECT id FROM gateways WHERE id=?").get(gid))
       fail("请先登记网关");
-    if (db.prepare("SELECT 1 FROM mqtt_enrollments WHERE gateway_id=? AND group_code='flow'").get(gid))
-      fail("此 IMEI 属于流量计总组，已绑定一台仪器，不能共用", 409);
+    if (db.prepare("SELECT 1 FROM mqtt_enrollments WHERE gateway_id=? AND group_code IS NOT NULL").get(gid))
+      fail("此 IMEI 属于独占仪器分组，已绑定一台仪器，不能共用", 409);
     db.transaction(() => {
       db.prepare(
         `INSERT INTO sensors (id,gateway_id,type,name,${sensorFields.join(",")},freshness_seconds) VALUES (?,?,?,?,?,?,?,?,?,?)`,

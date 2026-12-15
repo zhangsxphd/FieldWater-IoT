@@ -1,5 +1,5 @@
 import { recordAudit } from "./audit.js";
-import { fail, id, text } from "./validation.js";
+import { fail, instrumentId, text } from "./validation.js";
 
 // Keep old links addressable. Resolve against all instruments before checking
 // publication so a shared gateway never selects whichever plate is public.
@@ -21,12 +21,12 @@ export function registerPlates(app, db) {
     reply.header("Cache-Control", "no-store");
     reply.header("X-Robots-Tag", "noindex, nofollow");
     const plate = db.prepare(`SELECT sensor_id, title, model, manufacturer, organization
-      FROM nameplates WHERE sensor_id=? AND published=1`).get(resolveDeviceId(db, id(req.params.id)));
+      FROM nameplates WHERE sensor_id=? AND published=1`).get(resolveDeviceId(db, instrumentId(req.params.id)));
     return { plate: plate || null };
   });
 
   app.put("/api/plates/:id", async req => {
-    const sensor = id(req.params.id);
+    const sensor = instrumentId(req.params.id);
     const b = req.body;
     if (typeof b?.published !== "boolean") fail("请明确铭牌公开状态");
     const fields = ["title", "model", "manufacturer", "organization"].map(key => {

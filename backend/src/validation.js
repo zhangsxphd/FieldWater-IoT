@@ -21,6 +21,13 @@ export function id(value, field = "编号") {
     fail(`${field}限 1–100 个字母、数字、点、下划线或连字符`);
   return result;
 }
+// Instrument labels can include Han characters. Gateway and topic IDs stay ASCII.
+export const instrumentPattern = /^[A-Za-z0-9\u3400-\u9fff][A-Za-z0-9\u3400-\u9fff_.-]{0,99}$/;
+export function instrumentId(value) {
+  const result = text(value, "仪器编号", true);
+  if (!instrumentPattern.test(result)) fail("仪器编号限 1–100 个汉字、字母、数字、点、下划线或连字符");
+  return result;
+}
 export function seconds(value, field) {
   if (value === null || value === undefined || value === "") return null;
   const n =

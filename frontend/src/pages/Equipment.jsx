@@ -1,5 +1,5 @@
 import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
-import FlowGroup from "../components/FlowGroup.jsx";
+import MeterGroups from "../components/MeterGroups.jsx";
 import AddInstrument from "../components/AddInstrument.jsx";
 import React, { useContext, useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
@@ -179,7 +179,7 @@ export default function Equipment() {
           {tab === "gateways" ? "登记网关" : "添加仪器"}
         </button>}
       </div>
-      {tab === "groups" && <><p className="scope-text">通信组配置适用于组内全部仪器，切换基地和试验不会改变采集设置。</p><FlowGroup /></>}
+      {tab === "groups" && <><p className="scope-text">通信组配置适用于组内全部仪器，切换基地和试验不会改变采集设置。</p><MeterGroups /></>}
       {adding && <AddInstrument close={() => changeTab("sensors")}
         reload={() => { gateways.reload(); sensors.reload(); }}
         shared={choices.data?.length ? () => { changeTab("sensors"); setEditor({}); } : null} />}

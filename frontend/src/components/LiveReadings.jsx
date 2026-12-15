@@ -11,7 +11,8 @@ const names = {
 };
 const icons = { electromagnetic_flow: Gauge, water_level: Waves, rainfall: CloudRain };
 const keyOf = m => JSON.stringify([m.measurement_code, m.unit]);
-const title = m => names[m.measurement_code] || m.measurement_code;
+const title = m => m.measurement_code === "rainfall" && m.configured_semantics === "cumulative"
+  ? "仪表累计雨量" : names[m.measurement_code] || m.measurement_code;
 const number = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 7, useGrouping: false });
 const instrument = row => row.name.endsWith(" " + row.id) || row.name === row.id ? row.name : row.name + " · " + row.id;
 
@@ -50,7 +51,10 @@ export default function LiveReadings({ rows, reload, stale = false }) {
   const visible = active.filter(row => !chosen || row.metrics.some(matches))
     .sort((a, b) => Number(hasValue(b)) - Number(hasValue(a)));
   const flow = hosted && rows.find(r => r.flow)?.flow;
-  const direct = hosted && selected?.flow;
+  const rain = hosted && rows.find(r => r.rain)?.rain;
+  const direct = hosted && (selected?.flow || selected?.rain);
+  const rainLink = selected?.rain || (!flow && rain);
+  const schedule = rainLink || flow;
   const busy = request?.busy;
   const scope = JSON.stringify([search, sensor, chosen]);
   const feedback = request?.scope === scope ? request : null;
@@ -66,7 +70,7 @@ export default function LiveReadings({ rows, reload, stale = false }) {
     setRequest({ scope, busy: true });
     try {
       const result = await post("/instruments/" + encodeURIComponent(sensor) + "/read",
-        { measurement_code: code || "flow_rate" });
+        { measurement_code: code || (selected.rain ? "rainfall" : "flow_rate") });
       setRequest({ scope, result });
       reload();
     } catch (e) { setRequest({ scope, error: e.message }); }
@@ -75,14 +79,14 @@ export default function LiveReadings({ rows, reload, stale = false }) {
   const returned = feedback?.result && visible[0]?.metrics.some(m =>
     (!chosen || keyOf(m) === chosen) && (m.preview?.raw_id ?? m.latest_valid_raw_id) === feedback.result.raw_id);
   return <Panel title={<><Activity size={18} /> 仪器读数 <span className="live-count">{visible.length} / {rows.length} 台</span></>}
-    extra={flow && <Link to="/devices?tab=groups&group=flow">{flow.interval_minutes
-      ? "流量计每 " + flow.interval_minutes + " 分钟采集" : "设置定时采集"} →</Link>}>
+    extra={schedule && <Link to={"/devices?tab=groups&group=" + (rainLink ? "rain" : "flow")}>{schedule.interval_minutes
+      ? (rainLink ? "雨量计每 " : "流量计每 ") + schedule.interval_minutes + " 分钟采集" : "设置定时采集"} →</Link>}>
     <form className="filters live-filters" onSubmit={read}>
       <label>仪器
         <select aria-label="选择仪器" disabled={busy} value={sensor} onChange={e => {
           const row = rows.find(r => r.id === e.target.value);
           const match = row?.metrics.find(m => keyOf(m) === chosen);
-          const first = row?.metrics.find(m => m.measurement_code === "flow_rate");
+          const first = row?.metrics.find(m => m.measurement_code === (row.rain ? "rainfall" : "flow_rate"));
           change(e.target.value, match || first ? keyOf(match || first) : "");
         }}>
           <option value="">全部仪器</option>
@@ -104,7 +108,7 @@ export default function LiveReadings({ rows, reload, stale = false }) {
         : feedback?.busy ? "正在等仪表回复，已有数值为上次读数。"
         : returned ? "已收到本次查询的仪表回复。"
         : direct ? "点击查询立即读这台表，无需等到下一轮定时采集。"
-        : flow ? "选择一台流量计和指标，即可查询当前读数。" : "显示各仪器最近收到的读数。"}
+        : schedule ? "选择一台已授权的仪器，即可查询当前读数。" : "显示各仪器最近收到的读数。"}
     </div>
     {!visible.length && <p>没有匹配的仪器或指标，请查看全部。</p>}
     <div className="live-rows">
@@ -114,7 +118,7 @@ export default function LiveReadings({ rows, reload, stale = false }) {
           <div className="live-id">
             <span className={"metric-icon " + row.type}><Icon size={20} /></span>
             <div><Link to={"/devices/" + encodeURIComponent(row.id)}>{instrument(row)}</Link>
-              <small>{row.flow ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
+              <small>{row.flow || row.rain ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
               {row.flow?.health?.report && <small>{row.flow.health.fresh ? "" : "上次状态 · "}
                 模块 {row.flow.health.report.module_mv!=null ? row.flow.health.report.module_mv/1000+" V" : "—"} · CSQ {row.flow.health.report.csq ?? "—"}</small>}
               <div className="live-state"><Status value={row.gateway_status} />

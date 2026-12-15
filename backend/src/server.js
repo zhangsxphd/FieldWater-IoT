@@ -15,6 +15,7 @@ const db = openDatabase(
 const app = buildApp(db, {
   developmentUi: !publicOrigin, publicOrigin, login, amap: readAmapConfig(),
   readFlowPassword: () => readFileSync("/srv/field/shared/private/flow-group", "utf8").trim(),
+  readRainPassword: () => readFileSync("/srv/field/shared/private/rain-group", "utf8").trim(),
   revoke: revokeGateway,
   enroll: publicOrigin && process.env.FIELDWATER_MQTT_PASSWORD_FILE ? enrollGateway : undefined,
 });
@@ -26,6 +27,7 @@ if (process.env.FIELDWATER_MQTT_PASSWORD_FILE) {
   }, app.log);
   app.mqtt = subscriber.state;
   app.readFlowNow = subscriber.readFlowNow;
+  app.readRainNow = subscriber.readRainNow;
   app.dtuSend = subscriber.dtuSend;
 }
 const alarmTimer = setInterval(() => {

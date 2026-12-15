@@ -305,8 +305,8 @@ function RawDetail({ id, close }) {
                 处理原因：{r.parse_error}
               </p>
             )}
-            {r.flow_request && <p className="scope-text">
-              只读请求 <code>{r.flow_request}</code>
+            {(r.rain_request || r.flow_request) && <p className="scope-text">
+              只读请求 <code>{r.rain_request || r.flow_request}</code>
               {r.flow_first_raw_id && " · 同轮瞬时流量原文 #" + r.flow_first_raw_id}
             </p>}
             <p className="scope-text">

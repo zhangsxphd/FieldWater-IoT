@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { connect } from "mqtt";
-import { createFlowPoller } from "./flow-poller.js";
+import { createFlowPoller, createRainPoller } from "./flow-poller.js";
 import { expireCommands } from "./dtu.js";
 import { receivePacket } from "./receive.js";
 
@@ -16,20 +16,26 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     username: "field_bridge", password, clientId: "field_bridge", clean: false,
     queueQoSZero: false, resubscribe: false, reconnectPeriod: 5000, connectTimeout: 8000,
   });
-  const flow = createFlowPoller(db, (topic, bytes) => {
+  function publish(topic, bytes) {
     if (!client.connected || state.status !== "subscribed") return false;
     // Never queue a stale query for reconnection. Device replies still require QoS 1.
     client.publish(topic, bytes, { qos: 0, retain: false });
     return true;
-  });
+  }
+  const flow = createFlowPoller(db, publish);
+  const rain = createRainPoller(db, publish);
   const expiry = setInterval(() => {
     try { expireCommands(db, Date.now()); }
     catch (error) { log.error({ code:error.code }, "FieldWater command expiry failed"); }
   }, 2000);
   expiry.unref();
   const timer = setInterval(() => {
-    try { flow.tick(state.status === "subscribed" && client.connected); }
-    catch (error) { log.error({ code: error.code }, "FieldWater flow polling failed"); }
+    try {
+      const ready = state.status === "subscribed" && client.connected;
+      flow.tick(ready);
+      rain.tick(ready);
+    }
+    catch (error) { log.error({ code: error.code }, "FieldWater meter polling failed"); }
   }, 500);
   timer.unref();
   client.on("connect", () => {
@@ -50,10 +56,10 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     state.last_error = "连接或认证失败";
     log.error({ code: error.code }, "FieldWater MQTT connection failed");
   });
-  client.on("close", () => { state.status = "disconnected"; flow.disconnect(); });
+  client.on("close", () => { state.status = "disconnected"; flow.disconnect(); rain.disconnect(); });
   client.handleMessage = (packet, done) => {
     try {
-      if (!flow.receive(packet)) receivePacket(db, packet);
+      if (!flow.receive(packet) && !rain.receive(packet)) receivePacket(db, packet);
     } catch (error) {
       state.last_error = "写入失败，正在重连";
       log.error({ code: error.code }, "FieldWater MQTT persistence failed");
@@ -63,6 +69,6 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     }
     done();
   };
-  return { state, readFlowNow: flow.readNow, dtuSend:flow.manage,
-    close: () => { clearInterval(expiry); clearInterval(timer); flow.disconnect(); return client.endAsync(true); } };
+  return { state, readFlowNow: flow.readNow, readRainNow: rain.readNow, dtuSend:flow.manage,
+    close: () => { clearInterval(expiry); clearInterval(timer); flow.disconnect(); rain.disconnect(); return client.endAsync(true); } };
 }

@@ -176,3 +176,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 ### 迁移 15 · 未投用流量计的登记撤销
 
 `unused_flow_registrations` 汇总独占网关、单一默认档案、无上报和业务引用的流量计，仅供撤销前核查。正式站 `DELETE /api/instruments/:id` 校验登录、来源、IMEI 和末四位。申请时记录审计并临时将账号置为可重试的 failed，暂停新轮询。套接字工作进程独立核对后撤销本站接入。事务内再次核对并把仪器、网关、开户记录和完整默认档案保存到删除审计，之后才能移除该未使用的默认档案及关联登记。使用中的档案仍不可覆盖或删除。若出现新证据则保留记录并尝试恢复授权。异常中断后核对仪器详情，必要时点“重试签发”。
+
+### 迁移 16 · 雨量计总组
+
+在同一事务内保留原有开户映射并扩展 `mqtt_enrollments.group_code`，新增 `rain` 类型。原流量计撤销视图仍只允许未使用的流量计。独立的 `rain_group_settings` 初始暂停、间隔 1 分钟。仪器编号可包含汉字，网关及 MQTT 主题规则不变。匹配请求记录在 `telemetry_raw.rain_request`，档案及质量规则见[雨量计透传](MQTT_PROTOCOL.md#雨量计透传)。

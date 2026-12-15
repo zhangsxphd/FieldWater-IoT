@@ -1,5 +1,5 @@
 import { assignSite, resolveScope } from "./scope.js";
-import { id, text, fail } from "./validation.js";
+import { id, instrumentId, text, fail } from "./validation.js";
 import { parseIsoTime } from "./quality.js";
 import { recordAudit } from "./audit.js";
 
@@ -71,7 +71,7 @@ export function listInstallations(db, query = {}) {
     ORDER BY i.start_at DESC,i.id DESC`).all(...params);
 }
 export function createInstallation(db, input) {
-  const b = objectBody(input), row = { sensor_id: id(b.sensor_id, "仪器编号"), plot_id: id(b.plot_id, "小区编号"),
+  const b = objectBody(input), row = { sensor_id: instrumentId(b.sensor_id), plot_id: id(b.plot_id, "小区编号"),
     start_at: timestamp(b.start_at, "安装开始时间"),
     end_at: b.end_at === undefined || b.end_at === null || b.end_at === "" ? null : timestamp(b.end_at, "安装结束时间"),
     created_at: new Date().toISOString() };

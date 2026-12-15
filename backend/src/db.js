@@ -168,6 +168,26 @@ const migrations = [
     CREATE INDEX experiments_by_site ON experiment_sites(site_id);
   `),
   migrateWithdrawal,
+  (db) => db.exec(`
+    -- Rebuild only the enrollment table to extend its group CHECK. Keep
+    -- the flow-only withdrawal view and its immutable profile trigger.
+    CREATE TEMP TABLE prior_enrollments AS SELECT gateway_id,sensor_id,state,group_code FROM mqtt_enrollments;
+    DROP TABLE mqtt_enrollments;
+    CREATE TABLE mqtt_enrollments (
+      gateway_id TEXT PRIMARY KEY NOT NULL REFERENCES gateways(id),
+      sensor_id TEXT UNIQUE NOT NULL REFERENCES sensors(id),
+      state TEXT NOT NULL CHECK(state IN ('pending','issued','existing','failed')),
+      group_code TEXT CHECK(group_code IN ('flow','rain'))
+    );
+    INSERT INTO mqtt_enrollments SELECT * FROM prior_enrollments;
+    DROP TABLE prior_enrollments;
+    CREATE TABLE rain_group_settings (
+      id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),
+      interval_minutes INTEGER NOT NULL CHECK(typeof(interval_minutes)='integer' AND interval_minutes BETWEEN 1 AND 1440)
+    );
+    INSERT INTO rain_group_settings VALUES (1,0,1);
+    ALTER TABLE telemetry_raw ADD COLUMN rain_request TEXT;
+  `),
 ];
 
 export function openDatabase(file) {

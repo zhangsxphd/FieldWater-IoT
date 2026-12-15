@@ -18,7 +18,7 @@
 
 ## 云端运行
 
-- 使用独立账号登录，进入“接收诊断”查看 MQTT 订阅、配置和最近报文。[银尔达 D100L1 流量计总组](docs/FLOW_ONBOARDING.md)自动建档，按 IMEI 分别授权，全组共用一套参数和组密码。其他协议按实际资料建档，由管理员开户。通用解析器版本为 `fieldwater-json-v1`。已核准的纯水位任务可选择 `water_mqtt_candidate`。
+- 使用独立账号登录，进入“接收诊断”查看 MQTT 订阅、配置和最近报文。[银尔达 D100L1 流量计总组](docs/FLOW_ONBOARDING.md)和[雨量计总组](docs/MQTT_PROTOCOL.md#雨量计透传)分别建档，按 IMEI 授权，组密码和采集周期独立。其他协议按实际资料建档，由管理员开户。通用解析器版本为 `fieldwater-json-v1`。已核准的纯水位任务可选择 `water_mqtt_candidate`。
 - 服务器目录为 `/srv/field`。Nginx 提供 HTTPS，Fastify 仅绑定回环地址。独立 Mosquitto 使用 TLS、QoS 1、持久会话及按网关授权的 Topic。站点和设备使用各自的身份。部署与回退见[运行说明](infra/field/PROJECT.md)，主题、消息和验证边界见 [MQTT 协议](docs/MQTT_PROTOCOL.md)。
 - 运行集成测试需要 OpenSSL、mosquitto_passwd 和 Mosquitto。非 root 用户执行 `node backend/scripts/check-mqtt.mjs`，可用 `MOSQUITTO_BIN` 指定可执行文件。测试只在临时回环端口和内存 SQLite 上运行。
 

@@ -1,5 +1,5 @@
 import { recordAudit } from "./audit.js";
-import { fail, id } from "./validation.js";
+import { fail, instrumentId } from "./validation.js";
 
 // The API and the broker worker check the same conditions. A gateway-only
 // heartbeat or even a rejected raw packet is evidence and blocks withdrawal.
@@ -52,7 +52,7 @@ function validate(db, sid, imei) {
 export function registerWithdrawal(app, db, { revoke, busy, sameOrigin, issue }) {
   app.delete("/api/instruments/:id", async req => {
     sameOrigin(req);
-    const sid = id(req.params.id), imei = req.body?.imei;
+    const sid = instrumentId(req.params.id), imei = req.body?.imei;
     if (typeof imei !== "string" || !/^\d{15}$/.test(imei) || req.body.confirm !== imei.slice(-4) ||
         Object.keys(req.body).length !== 2) fail("请核对设备并输入 IMEI 末四位");
     if (busy.has(sid)) fail("设备账号正在处理，请稍后再试", 409);

@@ -1,3 +1,4 @@
+import { instrumentPattern } from "../validation.js";
 import { flowParser, readFlow } from "../modules/protocols/flow.js";
 import { TextDecoder } from "node:util";
 import { ingest } from "../ingest.js";
@@ -70,7 +71,7 @@ function savePacket(db, packet, receivedAt) {
   const isWater = channel === "up";
   const sequence = isWater ? body?.report_sequence : body?.sequence;
   const messageId = body?.message_id;
-  const sensorId = typeof body?.sensor_id === "string" && identifier.test(body.sensor_id) ? body.sensor_id : null;
+  const sensorId = typeof body?.sensor_id === "string" && instrumentPattern.test(body.sensor_id) ? body.sensor_id : null;
   const timestamp = typeof body?.device_timestamp === "string" ? body.device_timestamp : secondsTime(body?.timestamp);
   const time = deviceTime(timestamp, receivedAt);
   function record(reason, event = null, occurredAt = receivedAt) {

@@ -1,4 +1,5 @@
 import { ScopeLink as Link } from "../layouts/Scope.jsx";
+import { MqttAccount } from "../components/AddInstrument.jsx";
 import FlowConnection from "../components/FlowConnection.jsx";
 import { PlateManager } from "./Nameplates.jsx";
 import React, { useState } from "react";
@@ -73,6 +74,12 @@ export default function DeviceDetail() {
               </div>
             </Panel>
             {d.type === "electromagnetic_flow" && <FlowConnection sensor={d} reload={data.reload} />}
+            {d.mqtt_group === "rain" && <Panel title="雨量计总组">
+              <MqttAccount key={d.id} id={d.id} state={d.mqtt_setup} group="rain" />
+              <p>SN-YL-N01-3006 · 站号 1 · RS485 透传 · 4800、8N1</p>
+              <p className="note">仪表累计雨量仅供现场比对，暂不计入统计。查询不会清零。</p>
+              <Link to="/devices?tab=groups&group=rain">查看雨量计总组 →</Link>
+            </Panel>}
             <PlateManager sensor={d} reload={data.reload} />
             <Panel title="指标状态">
               {d.metrics?.length ? (
