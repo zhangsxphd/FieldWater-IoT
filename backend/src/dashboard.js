@@ -50,11 +50,13 @@ export function overview(db, query, now, amap) {
   const alarms = alarmScope(db, scope, now);
   const pending = db.prepare(`SELECT COUNT(*) n FROM alarms WHERE status='open'
     ${alarms.sql ? "AND " + alarms.sql : ""}`).get(...alarms.params).n;
+  const recent_alarms = db.prepare(`SELECT id,message,raised_at FROM alarms WHERE status='open'
+    ${alarms.sql ? "AND " + alarms.sql : ""} ORDER BY raised_at DESC,id DESC LIMIT 4`).all(...alarms.params);
   const mapKey = field.map ? selected + ":" + field.map.version : null;
   if (mapKey && query.map_key === mapKey) delete field.map;
   return {
     ...field, experiment_id: selected, experiments, map_key: mapKey, amap_enabled: Boolean(amap),
-    scope, rows, network, summary: summarize(db, snapshot), pending,
+    scope, rows, network, summary: summarize(db, snapshot), pending, recent_alarms,
     communicating: rows.filter(row => row.gateway_status === "online").length,
   };
 }

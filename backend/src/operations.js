@@ -1,7 +1,7 @@
 import { listSites, createSite, assignSite } from "./scope.js";
 import { readMap, saveMap, saveSite } from "./field-map.js";
 import { createExperiment, listExperiments, createPlot, listPlots,
-  createInstallation, listInstallations, closeInstallation } from "./research.js";
+  assignInstruments, createInstallation, listInstallations, closeInstallation } from "./research.js";
 import { listAlarms, acknowledgeAlarm, addAlarmNote } from "./alarms.js";
 import { listAudit } from "./audit.js";
 
@@ -19,6 +19,8 @@ export function registerOperationsRoutes(app, db, now = Date.now) {
   app.put("/api/experiments/:id/map/site", async req => saveSite(db, req.params.id, req.body));
   app.get("/api/plots", async (req) => listPlots(db, req.query));
   app.post("/api/plots", async (req, reply) => reply.code(201).send(createPlot(db, req.body)));
+  app.post("/api/experiments/:id/assignments", async (req, reply) =>
+    reply.code(201).send(assignInstruments(db, req.params.id, req.body)));
   app.get("/api/installations", async (req) => listInstallations(db, req.query));
   app.post("/api/installations", async (req, reply) => reply.code(201).send(createInstallation(db, req.body)));
   app.post("/api/installations/:id/close", async (req) => closeInstallation(db, req.params.id, req.body));

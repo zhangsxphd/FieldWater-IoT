@@ -166,3 +166,52 @@ test('an alarm recovers only from a newer observation of its own metric, not sib
     assert.equal(listAlarms(db,{},Date.parse('2026-01-01T00:02:03Z')).find(a=>a.id===opened.id).status,'resolved');
   } finally { db.close(); }
 });
+
+test("one assignment can transfer and install atomically with audited boundaries", async () => {
+  const db = fixture(), app = Fastify();
+  registerOperationsRoutes(app, db);
+  try {
+    db.exec("INSERT INTO sensors(id,gateway_id,type,name) VALUES ('second','qa-gateway','water_level','乙')");
+    for (const id of ["a","b"]) {
+      createExperiment(db, { id, name:id });
+      createPlot(db, { id, name:id, experiment_id:id });
+    }
+    const previous = createInstallation(db,{sensor_id:"qa-sensor",plot_id:"a",start_at:"2026-01-01T00:00:00Z"});
+    const move = {sensor_id:"qa-sensor",plot_id:"b",previous_id:previous.id};
+    const at = "2026-02-01T00:00:00Z";
+    const assign = assignments => app.inject({method:"POST", url:"/api/experiments/b/assignments",
+      payload:{assignments,start_at:at}});
+    assert.equal((await assign([move,{sensor_id:"second",plot_id:"a"}])).statusCode,400);
+    assert.equal((await assign([move,move])).statusCode,400);
+    assert.equal(installationAt(db,"qa-sensor",at).plot_id,"a");
+    assert.equal(listAudit(db,{entity_type:"installation"}).total,1);
+    assert.equal((await assign([move,{sensor_id:"second",plot_id:"b"}])).statusCode,201);
+    assert.equal((await assign([move])).statusCode,409);
+    assert.equal(installationAt(db,"qa-sensor","2026-01-31T23:59:59Z").plot_id,"a");
+    assert.equal(installationAt(db,"qa-sensor",at).plot_id,"b");
+    assert.equal(installationAt(db,"second",at).plot_id,"b");
+    assert.equal(listAudit(db,{entity_type:"installation"}).total,4);
+  } finally { await app.close(); db.close(); }
+});
+
+test("diagnostic counts precede pagination and alarm counts span statuses", async () => {
+  const { rawRecords } = await import("./queries.js");
+  const db = fixture(), now = Date.now();
+  try {
+    const old = new Date(now-120000).toISOString();
+    reading(db,"valid",old);
+    reading(db,"valid",old);
+    reading(db,"bad",old,()=>{throw Error("isolated");});
+    const raw = rawRecords(db,{limit:1,summary:"1"});
+    assert.equal(raw.rows.length,1);
+    assert.deepEqual(raw.summary,{total:3,parsed:1,exceptions:2,failed:1,sensors:1});
+    assert.equal(rawRecords(db,{exceptions:"1",limit:1,offset:1}).rows[0].parse_status,"duplicate");
+    assert.equal(rawRecords(db,{exceptions:"1",parse_status:"parsed"}).total,0);
+    const [alarm] = listAlarms(db,{},now);
+    acknowledgeAlarm(db,alarm.id,{note:"已检查"},now);
+    const result = listAlarms(db,{status:"open",summary:"1"},now);
+    assert.equal(result.summary.open,result.rows.length);
+    assert.equal(result.summary.acknowledged,1);
+    assert.ok(result.rows.every(row => row.status==="open"));
+  } finally { db.close(); }
+});

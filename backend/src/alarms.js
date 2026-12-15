@@ -128,10 +128,18 @@ export function listAlarms(db, query = {}, now = Date.now()) {
   evaluateAlarms(db, now);
   const clauses = sql ? [sql] : [];
   if (query.status && !["open", "acknowledged", "resolved"].includes(query.status)) fail("告警状态无效");
-  for (const field of ["sensor_id", "gateway_id", "status"])
+  for (const field of ["sensor_id", "gateway_id", "kind"])
     if (query[field]) { clauses.push(`${field}=?`); params.push(query[field]); }
-  return db.prepare(`SELECT id FROM alarms ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}
+  const summary = query.summary === "1" ? db.prepare(`SELECT
+    COUNT(*) FILTER (WHERE status='open') AS open,
+    COUNT(*) FILTER (WHERE status='acknowledged') AS acknowledged,
+    COUNT(*) FILTER (WHERE status='resolved' AND resolved_at>=?) AS recovered
+    FROM alarms ${clauses.length ? "WHERE " + clauses.join(" AND ") : ""}`)
+    .get(new Date(now - 7 * 86400000).toISOString(), ...params) : null;
+  if (query.status) { clauses.push("status=?"); params.push(query.status); }
+  const rows = db.prepare(`SELECT id FROM alarms ${clauses.length ? `WHERE ${clauses.join(" AND ")}` : ""}
     ORDER BY raised_at DESC,id DESC`).all(...params).map((row) => getAlarm(db, row.id));
+  return summary ? { rows, summary } : rows;
 }
 export function acknowledgeAlarm(db, alarmId, input, now = Date.now()) {
   const aid = positiveId(alarmId), b = objectBody(input), note = text(b.note, "处理说明", true);

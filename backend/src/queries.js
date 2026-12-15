@@ -99,6 +99,7 @@ export function rawRecords(db, query) {
     ["gateway_id", "gateway_id", "="],
     ["sensor_id", "sensor_id", "="],
     ["parse_status", "parse_status", "="],
+    ["value_quality", "value_quality", "="],
     ["from", "received_at", ">="],
     ["to", "received_at", "<="],
   ]) {
@@ -108,10 +109,17 @@ export function rawRecords(db, query) {
       params.push(value);
     }
   }
+  // Diagnostic grouping only. Keep measurement validity and attribution unchanged.
+  const exception = `(parse_status <> 'parsed' OR communication_quality <> 'verified'
+    OR protocol_quality <> 'valid' OR value_quality <> 'valid' OR time_quality <> 'valid')`;
+  if (query.exceptions === "1") clauses.push(exception);
   const where = clauses.length ? "WHERE " + clauses.join(" AND ") : "";
-  const total = db
-    .prepare(`SELECT COUNT(*) n FROM telemetry_raw ${where}`)
-    .get(...params).n;
+  const summary = query.summary === "1" ? db.prepare(`SELECT COUNT(*) AS total,
+    COUNT(*) FILTER (WHERE parse_status='parsed') AS parsed,
+    COUNT(*) FILTER (WHERE ${exception}) AS exceptions,
+    COUNT(*) FILTER (WHERE parse_status='failed') AS failed,
+    COUNT(DISTINCT sensor_id) AS sensors FROM telemetry_raw ${where}`).get(...params) : null;
+  const total = summary?.total ?? db.prepare(`SELECT COUNT(*) n FROM telemetry_raw ${where}`).get(...params).n;
   const rows = db
     .prepare(
       `SELECT id,gateway_id,sensor_id,message_id,received_at,device_timestamp,transport,source,parse_status,parse_error,
@@ -119,7 +127,7 @@ export function rawRecords(db, query) {
     FROM telemetry_raw ${where} ORDER BY received_at DESC,id DESC LIMIT ? OFFSET ?`,
     )
     .all(...params, pagination.limit, pagination.offset);
-  return { rows, total, ...pagination };
+  return { rows, total, ...pagination, ...(summary && { summary }) };
 }
 export function events(db, query) {
   const pagination = page(query),

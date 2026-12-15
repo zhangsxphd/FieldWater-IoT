@@ -113,3 +113,29 @@ export function installationAt(db, sensorId, measuredAt) {
   return db.prepare(`${installationSelect} WHERE i.sensor_id=? AND i.start_at<=?
     AND (i.end_at IS NULL OR ?<i.end_at)`).get(sensorId, time, time) ?? null;
 }
+
+// Only an explicit transfer may close an open interval. If any row is stale or
+// overlaps, roll back the entire operation, including its audit entries.
+export function assignInstruments(db, experiment, input) {
+  const { assignments, start_at, end_at } = objectBody(input);
+  if (!Array.isArray(assignments) || !assignments.length || assignments.length > 200)
+    fail("每次请分配 1 至 200 台仪器");
+  const seen = new Set();
+  return db.transaction(() => assignments.map(item => {
+    const { sensor_id, plot_id, previous_id } = objectBody(item);
+    const sensor = instrumentId(sensor_id);
+    const plot = id(plot_id, "小区编号");
+    if (seen.has(sensor)) fail("同一批次不能重复分配仪器");
+    seen.add(sensor);
+    if (!db.prepare("SELECT 1 FROM plots WHERE id=? AND experiment_id=?").get(plot, experiment))
+      fail("小区不属于当前试验");
+    if (previous_id != null) {
+      const previous = db.prepare("SELECT * FROM sensor_installations WHERE id=? AND sensor_id=? AND end_at IS NULL")
+        .get(positiveId(previous_id), sensor);
+      if (!previous) fail("安装状态已变化，请刷新后再分配", 409);
+      if (previous.plot_id === plot) fail("请选择不同的目标小区");
+      closeInstallation(db, previous.id, { end_at: start_at, note: "调至新小区" });
+    }
+    return createInstallation(db, { sensor_id: sensor, plot_id: plot, start_at, end_at });
+  }))();
+}
