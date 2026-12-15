@@ -279,10 +279,20 @@ async function run() {
     await goHome();
     const devices = page.getByLabel("选择仪器",{exact:true});
     const metric = page.getByLabel("选择指标",{exact:true});
+    const waitForReading = async (id, code, unit) => {
+      // React Router can commit a selection after selectOption returns.
+      await page.waitForFunction(([sensor, value]) => {
+        const rows=document.querySelectorAll(".live-row");
+        return rows.length===1 && rows[0].getAttribute("aria-label")===sensor &&
+          document.querySelector('.live-filters select[aria-label="选择指标"]')?.value===value &&
+          rows[0].querySelectorAll(".live-metric").length===1;
+      },[id,JSON.stringify([code,unit])]);
+      assert.equal(await metric.inputValue(),JSON.stringify([code,unit]));
+    };
     await devices.waitFor();
     assert.equal(await page.locator(".live-row").count(), 12);
     await devices.selectOption("TEST-FM03");
-    assert.equal(await metric.inputValue(), JSON.stringify(["flow_rate","m³/h"]));
+    await waitForReading("TEST-FM03","flow_rate","m³/h");
     await Promise.all([nextSend(), button("查询").click()]);
     await button("正在读表…").waitFor();
     assert.deepEqual(sends,[[topic+"down","010300000002c40b"]]);
@@ -292,6 +302,7 @@ async function run() {
     await page.getByText("已收到本次查询的仪表回复。").waitFor();
     assert.match(await page.locator(".live-metric").innerText(),/18[.]55/);
     await metric.selectOption(JSON.stringify(["forward_volume","m³"]));
+    await waitForReading("TEST-FM03","forward_volume","m³");
     assert.match(await page.locator(".live-metric").innerText(),/5[.]12/);
     await button("查看全部").click();
     await page.locator(".live-row[aria-label=TEST-FM04]").getByText("等待首次读数").first().waitFor();
@@ -299,7 +310,9 @@ async function run() {
     await shot("all-readings");
     await page.goto(origin + "/monitor");
     await devices.selectOption("TEST-FM03");
+    await waitForReading("TEST-FM03","flow_rate","m³/h");
     await metric.selectOption(JSON.stringify(["forward_volume","m³"]));
+    await waitForReading("TEST-FM03","forward_volume","m³");
     await Promise.all([nextSend(), button("查询").click()]);
     assert.equal(sends.length,3);
     reply("01030400000000fa33");
@@ -423,7 +436,7 @@ async function run() {
     app.readRainNow=rainPoll.readNow;
     await page.goto(origin+"/monitor");
     await devices.selectOption(rainId);
-    assert.equal(await metric.inputValue(),JSON.stringify(["rainfall","mm"]));
+    await waitForReading(rainId,"rainfall","mm");
     await Promise.all([nextSend(),button("查询").click()]);
     rainPoll.receive({topic:rainTopic+"up",qos:1,retain:false,payload:Buffer.from("010302000a3843","hex")});
     await page.getByText("已收到本次查询的仪表回复。").waitFor();
