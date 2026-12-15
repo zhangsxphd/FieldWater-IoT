@@ -112,10 +112,15 @@ const root = resolve(__dirname, "..");
       .filter({ hasText: "qa-sensor-b" })
       .getByRole("button", { name: "修改", exact: true })
       .click();
+    const edit = page.getByRole("dialog", { name: "修改仪器" });
+    await edit.waitFor();
+    assert.equal(await edit.evaluate(node => node.matches(":modal")), true);
+    assert.equal(await edit.locator("[name=id]").inputValue(), "qa-sensor-b");
     assert.equal(await page.locator("[name=timeout_seconds]").count(), 0);
     await page.locator("[name=location]").fill("隔离试验位置");
     await page.getByRole("button", { name: "保存", exact: true }).click();
     await page.getByText("信息已更新", { exact: true }).waitFor();
+    await edit.waitFor({ state: "detached" });
     // Real form workflows write only into this script's temporary database.
     await page
       .locator("tr")

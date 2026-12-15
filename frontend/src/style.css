@@ -1203,3 +1203,41 @@ summary {
 .flow-confirm p { margin-top: 0; }
 .instrument-setup .setup-value code { background: transparent; padding: 0; }
 .instrument-setup .flow-connection p { line-height: 1.65; }
+
+.equipment-dialog {
+  width: min(680px, 94vw);
+  max-width: 94vw;
+  max-height: 90dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  border: 1px solid #d5dfd9;
+  border-radius: 13px;
+  box-shadow: 0 26px 72px #102b2140;
+  color: #193b31;
+}
+.equipment-dialog::backdrop { background: #122b236b; }
+.equipment-dialog header, .equipment-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: white;
+}
+.equipment-dialog header {
+  position: sticky;
+  top: 0;
+  padding: 14px 22px;
+  justify-content: space-between;
+  border-bottom: 1px solid #e0e9e3;
+}
+.equipment-dialog h2 { font-size: 18px; margin: 0; }
+.equipment-dialog header button { display: flex; padding: 6px; border: 0; }
+.equipment-dialog form.form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 20px 22px; }
+.equipment-dialog label { min-width: 0; font-size: 14px; }
+.equipment-dialog input:read-only, .equipment-dialog select:disabled { background: #f3f6f4; color: #506359; opacity: 1; }
+.equipment-dialog .error, .equipment-dialog footer { grid-column: 1/-1; }
+.equipment-dialog footer { justify-content: flex-end; }
+@media (max-width: 600px) {
+  .equipment-dialog header { padding: 10px 15px; }
+  .equipment-dialog form.form-grid { grid-template-columns: minmax(0, 1fr); padding: 15px; gap: 12px; }
+}

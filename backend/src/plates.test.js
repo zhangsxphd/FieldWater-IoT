@@ -37,3 +37,35 @@ test("public nameplates are opt-in snapshots, revocable, audited and isolated fr
   assert.equal(db.prepare("SELECT gateway_id FROM sensors").get().gateway_id, "private-gw");
   assert.equal(db.prepare("SELECT COUNT(*) n FROM operation_audit WHERE entity_type='nameplate'").get().n, 2);
 });
+
+test("IMEI links resolve one instrument, keep old links and never select a plate by publication alone", async t => {
+  const db = openDatabase(":memory:");
+  const app = buildApp(db, { logger: false });
+  t.after(async () => { await app.close(); db.close(); });
+  const imei = "123456789012345";
+  db.exec(`INSERT INTO gateways(id,name) VALUES('${imei}','isolated'),('shared','second');
+    INSERT INTO sensors(id,name,gateway_id,type) VALUES('A','one','${imei}','rainfall'),('B','two','shared','rainfall')`);
+  const detail = async key => (await app.inject("/api/devices/" + key)).json();
+  const plate = async key => (await app.inject("/api/public/plates/" + key)).json();
+  assert.equal((await detail("B")).plate_key, "B");
+  assert.equal((await detail("A")).plate_key, imei);
+  assert.equal((await detail(imei)).id, "A");
+  assert.deepEqual(await plate(imei), { plate: null });
+  db.exec("INSERT INTO nameplates(sensor_id,title,published) VALUES('A','Published',1)");
+  assert.equal((await plate(imei)).plate.sensor_id, "A");
+  assert.deepEqual(await plate("A"), await plate(imei));
+  db.exec("UPDATE nameplates SET published=0");
+  assert.deepEqual(await plate(imei), { plate: null });
+  db.exec(`UPDATE nameplates SET published=1;
+    INSERT INTO sensors(id,name,gateway_id,type) VALUES('C','three','${imei}','rainfall')`);
+  assert.deepEqual(await plate(imei), { plate: null });
+  assert.equal((await app.inject("/api/devices/" + imei)).statusCode, 404);
+  assert.equal((await detail("A")).plate_key, "A");
+  assert.equal((await plate("A")).plate.sensor_id, "A");
+  // Existing numeric sensor IDs must stay accessible even in a collision.
+  db.exec(`DELETE FROM sensors WHERE id='C';
+    INSERT INTO sensors(id,name,gateway_id,type) VALUES('${imei}','four','shared','rainfall')`);
+  assert.equal((await detail(imei)).id, imei);
+  assert.equal((await detail("A")).plate_key, "A");
+  assert.deepEqual(await plate(imei), { plate: null });
+});

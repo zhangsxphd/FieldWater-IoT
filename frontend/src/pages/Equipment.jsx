@@ -1,7 +1,8 @@
 import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
 import FlowGroup from "../components/FlowGroup.jsx";
 import AddInstrument from "../components/AddInstrument.jsx";
-import React, { useContext, useState } from "react";
+import React, { useContext, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
 import {
   api,
@@ -36,6 +37,25 @@ const sensorFields = [
   ["location", "安装位置"],
   ["notes", "备注"],
 ];
+function EquipmentDialog({ title, saving, close, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const dialog = ref.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog className="equipment-dialog" ref={ref} aria-label={title}
+      onCancel={event => saving ? event.preventDefault() : close()}>
+      <header>
+        <h2>{title}</h2>
+        <button type="button" aria-label="关闭" disabled={saving} onClick={close}><X size={18} /></button>
+      </header>
+      {children}
+    </dialog>
+  );
+}
+
 export default function Equipment() {
   const { filters, to, search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
@@ -43,8 +63,8 @@ export default function Equipment() {
   const [category, choose] = useState("");
   const [params, setParams] = useSearchParams(),
     tab = hosted && params.get("tab") === "groups" ? "groups" : params.get("tab") === "gateways" ? "gateways" : "sensors";
-  const gateways = useData(tab === "groups" ? null : to("/gateways")),
-    sensors = useData(tab === "sensors" ? to("/dashboard/readings") : null);
+  const gateways = useData(tab === "groups" ? null : to("/gateways"), 30000, true),
+    sensors = useData(tab === "sensors" ? to("/dashboard/readings") : null, 30000, true);
   // Registration can use any existing gateway. Never limit the form to those already installed here.
   const registration = useData(search && tab === "sensors" ? "/gateways" : null);
   const choices = search ? registration : gateways;
@@ -129,12 +149,13 @@ export default function Equipment() {
         </p>
       )}
       {!adding && tab !== "groups" && editor && (
-        <Panel
+        <EquipmentDialog
           title={
             (editor.id ? "修改" : "登记") +
             (tab === "gateways" ? "网关" : "仪器")
           }
-          extra={<button onClick={() => setEditor(null)}>取消</button>}
+          close={() => setEditor(null)}
+          saving={saving}
         >
           <form
             className="form-grid"
@@ -219,18 +240,19 @@ export default function Equipment() {
                 {error}
               </p>
             )}
-            <button className="primary" disabled={saving}>
-              {saving ? "保存中…" : "保存"}
-            </button>
+            <footer>
+              <button type="button" disabled={saving} onClick={() => setEditor(null)}>取消</button>
+              <button className="primary" disabled={saving}>{saving ? "保存中…" : "保存"}</button>
+            </footer>
           </form>
-        </Panel>
+        </EquipmentDialog>
       )}
       {!adding && tab !== "groups" && <Panel
         title={tab === "gateways" ? "已登记网关" : "已登记仪器"}
         extra={<Refresh onClick={data.reload} />}
       >
         <div className="filters inventory-filter">
-          <input type="search" aria-label="搜索设备" placeholder="搜索名称、型号或编号" value={keyword} onChange={e => find(e.target.value)} />
+          <input type="search" aria-label="搜索设备" placeholder="搜索名称、型号、编号或 IMEI" value={keyword} onChange={e => find(e.target.value)} />
           {tab === "sensors" && <select aria-label="仪器类型筛选" value={category} onChange={e => choose(e.target.value)}>
             <option value="">全部类型</option>{Object.entries(types).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
           </select>}
@@ -344,6 +366,7 @@ export default function Equipment() {
                               <div className="row-actions">
                                 <button
                                   onClick={() => {
+                                    setNotice("");
                                     setEditor(r);
                                     setError("");
                                   }}

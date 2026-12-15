@@ -55,7 +55,7 @@ function PlateEditor({ sensor, value, onClose, onSave }) {
       {[[ "title", "产品名称" ], ...details].map(([key, label]) =>
         <label key={key}>{label}<input name={key} defaultValue={initial[key] || ""} maxLength={100} required={key === "title"} /></label>)}
       <label className="plate-check"><input type="checkbox" name="published" defaultChecked={Boolean(initial.published)} />公开这张铭牌</label>
-      <p className="form-note">勾选后任何人都能按编号查看上述四项和仪器编号。请先核对信息，勿填入密钥、位置或个人信息。取消勾选并保存即可撤回。</p>
+      <p className="form-note">勾选后任何人都能通过扫码链接或仪器编号查看上述四项和仪器编号。请先核对信息，勿填入密钥、位置或个人信息。取消勾选并保存即可撤回。</p>
       {error && <p role="alert" className="error">{error}</p>}
       <button className="primary" disabled={busy}>保存铭牌</button>
     </form>
@@ -66,8 +66,8 @@ export function PlateManager({ sensor, reload }) {
   const mode = useContext(RuntimeMode);
   const [editing, edit] = useState(false);
   const ref = useRef(null);
-  const { id, plate } = sensor;
-  const url = window.location.origin + pathFor(id);
+  const { id, plate, plate_key: key = id } = sensor;
+  const url = window.location.origin + pathFor(key);
   function download() {
     const svg = ref.current.cloneNode(true);
     svg.setAttribute("xmlns", "http://www.w3.org/2000/svg");
@@ -75,7 +75,7 @@ export function PlateManager({ sensor, reload }) {
     svg.setAttribute("height", "25mm");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([svg.outerHTML], { type: "image/svg+xml" }));
-    link.download = id + ".svg";
+    link.download = key + ".svg";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
@@ -88,8 +88,9 @@ export function PlateManager({ sensor, reload }) {
       <div>
         <strong>{plate?.published ? "已公开" : "未公开"} · {plate?.title || sensor.name}</strong>
         <p>{url}</p>
+        {key !== sensor.gateway_id && <p>未绑定唯一的 IMEI，二维码使用仪器编号。</p>}
         <div className="plate-actions">
-          <Link to={pathFor(id) + "?plate=1"}>扫码页预览</Link>
+          <Link to={pathFor(key) + "?plate=1"}>扫码页预览</Link>
           <button onClick={download}>下载二维码 SVG</button>
         </div>
       </div>

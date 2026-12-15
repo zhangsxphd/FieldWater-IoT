@@ -1,6 +1,19 @@
 import { recordAudit } from "./audit.js";
 import { fail, id, text } from "./validation.js";
 
+// Keep old links addressable. Resolve against all instruments before checking
+// publication so a shared gateway never selects whichever plate is public.
+export function resolveDeviceId(db, key) {
+  if (!/^\d{15}$/.test(key) || db.prepare("SELECT 1 FROM sensors WHERE id=?").get(key)) return key;
+  const matches = db.prepare("SELECT id FROM sensors WHERE gateway_id=? LIMIT 2").all(key);
+  return matches.length === 1 ? matches[0].id : null;
+}
+
+export function plateKey(db, sensor) {
+  const imei = sensor.gateway_id;
+  return /^\d{15}$/.test(imei) && resolveDeviceId(db, imei) === sensor.id ? imei : sensor.id;
+}
+
 // Publication is an explicit snapshot. Later edits to internal records cannot
 // silently expose a site name, owner, notes or gateway identifier.
 export function registerPlates(app, db) {
@@ -8,7 +21,7 @@ export function registerPlates(app, db) {
     reply.header("Cache-Control", "no-store");
     reply.header("X-Robots-Tag", "noindex, nofollow");
     const plate = db.prepare(`SELECT sensor_id, title, model, manufacturer, organization
-      FROM nameplates WHERE sensor_id=? AND published=1`).get(id(req.params.id));
+      FROM nameplates WHERE sensor_id=? AND published=1`).get(resolveDeviceId(db, id(req.params.id)));
     return { plate: plate || null };
   });
 

@@ -6,6 +6,7 @@ import { listInstallations } from './research.js';
 import { listAlarms } from './alarms.js';
 import { recordAudit } from './audit.js';
 import { fail } from './validation.js';
+import { plateKey, resolveDeviceId } from './plates.js';
 
 function exportSnapshot(db, query, mode) {
   return db.transaction(() => {
@@ -29,9 +30,11 @@ function exportSnapshot(db, query, mode) {
 export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now } = {}) {
   const filePrefix = mode === 'demo' ? 'fieldwater-demo' : 'fieldwater';
   app.get('/api/devices/:id', async req => {
-    const sensor = sensors(db, now(), { readings: true }).find(s => s.id === req.params.id);
+    const sid = resolveDeviceId(db, req.params.id);
+    const sensor = sensors(db, now(), { readings: true }).find(s => s.id === sid);
     if (!sensor) fail('仪器不存在', 404);
     return { ...sensor,
+      plate_key: plateKey(db, sensor),
       plate: db.prepare("SELECT * FROM nameplates WHERE sensor_id=?").get(sensor.id) || null,
       gateway: gateways(db, now()).find(g => g.id === sensor.gateway_id),
       profiles: listProfiles(db, sensor.id),

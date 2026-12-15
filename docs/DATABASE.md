@@ -141,7 +141,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 
 ### 迁移 9 · 仪器铭牌
 
-`nameplates` 以 `sensor_id` 为主键并引用仪器。独立保存 `title/model/manufacturer/organization/published`。登录后仪器详情包含铭牌草稿。PUT `/api/plates/:id` 需要站点登录，更新与审计同一事务。访客 GET `/api/public/plates/:id` 仅返回已发布的五个展示字段（包括仪器编号），未发布和不存在均为 `{"plate":null}`，无列表、无缓存。详情和网关 API 仍受保护。原有仪器不自动建立或发布铭牌。
+`nameplates` 以 `sensor_id` 为主键并引用仪器。独立保存 `title/model/manufacturer/organization/published`。登录后仪器详情包含铭牌草稿和扫码路径参数 `plate_key`。仪器详情与公开铭牌的 GET 支持现有仪器编号和唯一绑定的 15 位 IMEI，优先匹配仪器编号。共享网关不能通过 IMEI 选择仪器。写操作仍使用仪器编号。PUT `/api/plates/:id` 需要站点登录，更新与审计同一事务。访客 GET `/api/public/plates/:id` 仅返回已发布的五个展示字段（包括仪器编号），未发布和不存在均为 `{"plate":null}`，无列表、无缓存。详情和网关 API 仍受保护。原有仪器不自动建立或发布铭牌。
 
 ### 迁移 10 · 单表登记与 MQTT 签发状态
 
