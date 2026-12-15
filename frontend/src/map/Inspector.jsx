@@ -1,3 +1,4 @@
+import { displayName } from "../labels.js";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, MapPin, Trash2, Copy, Unlink, MoveRight } from "lucide-react";
@@ -308,7 +309,7 @@ export default function Inspector({
                         <option value="">新建同名小区</option>
                         {pickable.map((r) => (
                           <option key={r.id} value={r.id}>
-                            {r.name} · {r.id}
+                            {displayName(r)}
                           </option>
                         ))}
                       </select>

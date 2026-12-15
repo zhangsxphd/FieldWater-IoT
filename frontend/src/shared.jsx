@@ -1,5 +1,5 @@
 import React, { createContext, useState } from "react";
-import { ScopeLink as Link } from "./layouts/Scope.jsx";
+import { Link } from "react-router-dom";
 import { api } from "./api/requests.js";
 export { api, useData } from "./api/requests.js";
 import { Waves, RefreshCw } from "lucide-react";
@@ -97,17 +97,6 @@ export function Panel({ title, extra, children }) {
     </section>
   );
 }
-export function Title({ title, description, children }) {
-  return (
-    <div className="page-title">
-      <div>
-        <h1>{title}</h1>
-        <p>{description}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
 export function Status({ value }) {
   return (
     <span className={"status " + value}>{labels[value] || value || "—"}</span>
@@ -139,19 +128,19 @@ export function Refresh({ onClick }) {
     </button>
   );
 }
-export function MeasurementTable({ rows }) {
+export function MeasurementTable({ rows, compact=false }) {
   return (
     <div className="table-wrap">
       <table>
         <thead>
           <tr>
             {[
-              "仪器 / 指标",
+              compact ? "指标" : "仪器 / 指标",
               "测量值",
               "设备时间",
               "接收时间",
               "时间质量",
-              "试验 / 小区",
+              ...compact ? [] : ["试验 / 小区"],
               "来源",
               "原始记录",
             ].map((x) => (
@@ -163,8 +152,7 @@ export function MeasurementTable({ rows }) {
           {rows.map((r) => (
             <tr key={r.id}>
               <td>
-                {r.sensor_name}
-                <small>{r.measurement_code}</small>
+                {compact ? r.measurement_code : <>{r.sensor_name}<small>{r.measurement_code}</small></>}
               </td>
               <td>
                 {r.value} {r.unit}
@@ -174,13 +162,13 @@ export function MeasurementTable({ rows }) {
               <td>
                 <Status value={r.time_quality} />
               </td>
-              <td>
+              {!compact && <td>
                 {r.experiment_name || "未归属"}
                 <small>
                   {r.plot_name ||
                     (r.measured_at ? "该采集时间无安装记录" : "设备时间缺失")}
                 </small>
-              </td>
+              </td>}
               <td>
                 {r.source}
                 <small>{r.transport}</small>

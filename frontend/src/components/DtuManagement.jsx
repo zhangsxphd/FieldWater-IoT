@@ -68,7 +68,7 @@ export function TaskDownload({rain=false,water=false}) {
 export default function DtuManagement({ sensor }) {
   const path="/instruments/"+encodeURIComponent(sensor.id)+"/dtu";
   const data=useData(path,3000,true);
-  return <Panel title={<><Radio size={18}/>设备状态与远程管理</>} extra={!sensor.water_management && <Link to={"/devices?tab=groups&group="+(sensor.rain?"rain":"flow")}>管理任务 →</Link>}>
+  return <Panel title={<><Radio size={18}/>设备状态与远程管理</>} extra={!sensor.water_management && <Link to={"/maintenance/mqtt?group="+(sensor.rain?"rain":"flow")}>管理任务 →</Link>}>
     {sensor.water_management && <TaskDownload water/>}
     <State state={data}>{current=><Controls current={current} path={path} sensor={sensor} reload={data.reload}/>}</State>
   </Panel>;

@@ -1,3 +1,4 @@
+import { displayName } from "../labels.js";
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
@@ -6,7 +7,7 @@ import { useScope } from "../layouts/Scope.jsx";
 
 export default function StartLayout({ experiment, selected, onClose }) {
   const dialog = useRef(null);
-  const { filters } = useScope();
+  const { filters, catalog } = useScope();
   const experiments = useData("/experiments?" + new URLSearchParams(filters));
   const navigate = useNavigate();
   const [choice, choose] = useState(null);
@@ -35,6 +36,7 @@ export default function StartLayout({ experiment, selected, onClose }) {
             site_id: filters.site_id,
           })
         ).id;
+      if (!id) catalog.reload();
       navigate("/research/map/" + encodeURIComponent(target), {
         state: { layout: form.get("layout"), selected },
       });
@@ -67,7 +69,7 @@ export default function StartLayout({ experiment, selected, onClose }) {
                   <select value={id} onChange={(e) => choose(e.target.value)}>
                     {items.map((item) => (
                       <option key={item.id} value={item.id}>
-                        {item.name} · {item.id}
+                        {displayName(item)}
                       </option>
                     ))}
                     <option value="">新建试验</option>

@@ -4,6 +4,7 @@ import { ArrowRight, Leaf, LockKeyhole, Waves } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, Panel, RuntimeMode, State, useData } from "../shared.jsx";
 import "./nameplates.css";
+import { FormDialog } from "../components/WorkspaceKit.jsx";
 
 const pathFor = id => "/devices/" + encodeURIComponent(id);
 const details = [["model", "设备型号"], ["manufacturer", "生产厂家"], ["organization", "使用单位"]];
@@ -39,6 +40,7 @@ function PlateEditor({ sensor, value, onClose, onSave }) {
   async function save(event) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    if (form.has("published") && !window.confirm("确认公开这张铭牌？任何人都能通过扫码链接或仪器编号查看铭牌信息。")) return;
     setBusy(true);
     try {
       await api("/plates/" + encodeURIComponent(sensor.id), {
@@ -50,7 +52,7 @@ function PlateEditor({ sensor, value, onClose, onSave }) {
       setError(e.message);
     } finally { setBusy(false); }
   }
-  return <Panel title={"编辑铭牌 · " + sensor.id} extra={<button disabled={busy} onClick={onClose}>取消</button>}>
+  return <FormDialog title={"编辑铭牌 · " + sensor.id} saving={busy} close={onClose}>
     <form className="form-grid" onSubmit={save}>
       {[[ "title", "产品名称" ], ...details].map(([key, label]) =>
         <label key={key}>{label}<input name={key} defaultValue={initial[key] || ""} maxLength={100} required={key === "title"} /></label>)}
@@ -59,7 +61,7 @@ function PlateEditor({ sensor, value, onClose, onSave }) {
       {error && <p role="alert" className="error">{error}</p>}
       <button className="primary" disabled={busy}>保存铭牌</button>
     </form>
-  </Panel>;
+  </FormDialog>;
 }
 
 export function PlateManager({ sensor, reload }) {

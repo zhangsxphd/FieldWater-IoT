@@ -1,10 +1,10 @@
 import React, { useState } from "react";
 import { BatteryMedium, CloudRain } from "lucide-react";
-import { ScopeLink as Link } from "../layouts/Scope.jsx";
+import { Link } from "react-router-dom";
 import { Panel, State, fmt, post, query, useData } from "../shared.jsx";
 import "./dtu.css";
 
-const group="/devices?tab=groups&group=rain";
+const group="/maintenance/mqtt?group=rain";
 const mm=v=>v==null?"—":v.toFixed(1)+" mm";
 const volts=v=>v==null?"—":(v/1000).toFixed(3)+" V";
 const at=v=>new Date(v).toLocaleString("zh-CN",{timeZone:"Asia/Shanghai",hour12:false});

@@ -36,11 +36,14 @@ import {
 } from "./model.js";
 import "./map.css";
 
+import { useScope } from "../layouts/Scope.jsx";
+
 export default function FieldMap() {
   const { id } = useParams();
   return <Workspace key={id} id={id} />;
 }
 function Workspace({ id }) {
+  const {catalog} = useScope();
   const { state } = useLocation();
   const navigate = useNavigate();
   const fromTemplate = state?.layout === "template" || state?.layout === "empty";
@@ -225,6 +228,7 @@ function Workspace({ id }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(current),
       });
+      catalog.reload();
       if (fromTemplate && data.items.length) {
         navigate("/?experiment_id=" + encodeURIComponent(id), { replace: true });
         return;
@@ -258,7 +262,7 @@ function Workspace({ id }) {
     <div className="fm" aria-busy={busy}>
       <div className="fm-heading">
         <div>
-          <Link to="/research">
+          <Link to={"/research?experiment_id="+encodeURIComponent(id)}>
             <ChevronLeft />
             试验管理
           </Link>

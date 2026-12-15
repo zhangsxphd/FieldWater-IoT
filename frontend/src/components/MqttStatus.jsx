@@ -29,7 +29,7 @@ export default function MqttStatus() {
               </div>)}
               <p>雨量计与流量计总组使用 up 返回仪表原文，down 接收查询。其他设备沿用各自档案。</p>
             </details>
-          ) : <p className="form-note"><Link to="/devices?tab=gateways">管理网关 →</Link></p>}</State>
+          ) : <p className="form-note"><Link to="/maintenance/gateways">管理网关 →</Link></p>}</State>
         </>
       )}</State>
     </Panel>

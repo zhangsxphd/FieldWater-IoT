@@ -28,6 +28,7 @@ async function run() {
       : process.env.CI ? {} : { channel: "chrome" });
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
     const errors = [];
+    page.setDefaultTimeout(12000);
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", m => { if (["error", "warning"].includes(m.type())) errors.push(m.text()); });
     // Supply an HTTPS origin to the browser while every request is handled by this test's loopback server.
@@ -45,7 +46,7 @@ async function run() {
       mkdirSync(dir, { recursive: true });
       await page.screenshot({ path: join(dir, name + ".png") });
     };
-    await page.goto(origin + "/diagnostics", { waitUntil: "networkidle" });
+    await page.goto(origin + "/maintenance/mqtt", { waitUntil: "networkidle" });
     await page.getByRole("heading", { name: "登录监测平台" }).waitFor();
     assert.equal(await page.locator("nav").count(), 0);
     await shot("field-sign-in");
@@ -55,7 +56,7 @@ async function run() {
     await page.getByRole("heading", { name: "MQTT 接收通道" }).waitFor();
     await page.getByText("未启用", { exact: true }).waitFor();
     assert.equal(await page.getByText("打开演示平台", { exact: false }).count(), 0);
-    const goHome = () => page.locator("nav").getByRole("link", { name: "数据总览" }).click();
+    const goHome = () => page.locator("nav").getByRole("link", { name: "首页总览" }).click();
     const button = name => page.getByRole("button", { name, exact: true });
     const count = table => db.prepare("SELECT COUNT(*) AS n FROM " + table).get().n;
     await goHome();
@@ -93,11 +94,17 @@ async function run() {
     await page.getByLabel("图上编号").press("Enter");
     await button("保存田块图").click();
     await page.getByRole("heading", { name: "隔离试验区" }).waitFor();
+    await page.locator("nav").getByRole("link", {name:"试验管理"}).click();
+    await button("小区管理").click();
+    await page.locator("tbody").getByText("东三",{exact:true}).waitFor();
+    assert.doesNotMatch(await page.locator("main").innerText(), /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i);
+    await page.locator("nav").getByRole("link", {name:"首页总览"}).click();
     await page.reload({waitUntil: "networkidle"});
     await page.locator('[data-feature="B03"][aria-label="东三"]').click();
     assert.equal(await page.locator(".template-label, .station-pin, .field-timeline").count(), 0);
     assert.deepEqual(["field_maps","plots","sensors","telemetry_measurements"].map(count), [1,10,0,0]);
     await page.locator("nav").getByRole("link", { name: "接收诊断" }).click();
+    await page.getByRole("link",{name:"MQTT 配置"}).click();
     await page.locator(".mqtt-summary").getByText("尚无报文").waitFor();
     await page.getByRole("link", { name: "管理网关 →" }).click();
     await page.getByRole("button", { name: "登记网关" }).click();
@@ -116,6 +123,7 @@ async function run() {
     await editGateway.waitFor({ state: "detached" });
     assert.equal(db.prepare("SELECT name FROM gateways").pluck().get(), "隔离测试网关");
     await page.locator("nav").getByRole("link", { name: "接收诊断" }).click();
+    await page.getByRole("link",{name:"MQTT 配置"}).click();
     await page.getByText("查看网关上行主题").click();
     await page.getByText("fieldwater/v1/gateways/water-gw/telemetry", { exact: true }).waitFor();
     await page.setViewportSize({ width: 390, height: 844 });
@@ -137,6 +145,7 @@ async function run() {
       ('TEST-FM02','测试仪器二','electromagnetic_flow','water-gw','FM02','示例厂家')`);
     await page.setViewportSize({width:1440,height:960});
     await page.goto(origin + "/devices/TEST-FM01");
+    await page.getByRole("link",{name:"协议档案",exact:true}).click();
     await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
     await page.getByText("fieldwater/v1/gateways/123456789012345/telemetry", {exact:true}).waitFor();
     await button("建立只读联调档案").click();
@@ -144,15 +153,20 @@ async function run() {
     await page.getByLabel("核对依据").fill("隔离测试，说明书协议向量");
     await page.getByLabel(/已核对站号/).check();
     await button("建立只读联调档案").click();
-    await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
     await page.getByText(/当前档案 flow-01/).waitFor();
     assert.equal(count("protocol_profiles"),1);
     assert.equal(await button("建立只读联调档案").count(),0);
     await shot("flow-connection");
     await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
+    await page.getByRole("link",{name:"设备详情 →"}).click();
+    await button("设备档案").click();
     await button("编辑铭牌").click();
     await page.getByLabel("使用单位").fill("示例使用单位");
     await page.getByLabel("公开这张铭牌").check();
+    page.once("dialog", dialog=>dialog.dismiss());
+    await button("保存铭牌").click();
+    assert.equal(count("nameplates"),0);
+    page.once("dialog", dialog=>dialog.accept());
     await button("保存铭牌").click();
     await page.getByText("已公开 · 智能流量监测仪").waitFor();
     const scanUrl = origin + "/devices/123456789012345";
@@ -192,9 +206,12 @@ async function run() {
     await page.getByLabel("密码").fill(password);
     await button("登录").click();
     await page.getByRole("link", {name:"查看监测", exact:true}).waitFor();
+    await button("设备档案").click();
     await button("编辑铭牌").waitFor();
     assert.equal(new URL(page.url()).pathname, "/devices/123456789012345");
     await page.getByText(scanUrl, {exact:true}).waitFor();
+    await button("运行概况").click();
+    await page.getByRole("link",{name:"协议档案",exact:true}).click();
     await page.getByText("查看 MQTT 参数与流量计只读联调档案").click();
     await shot("flow-mobile");
     await page.goto(origin + "/devices");
@@ -210,7 +227,9 @@ async function run() {
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     await shot("instrument-mobile");
     await button("确认添加").click();
-    await page.getByRole("heading", { name: "仪器已添加" }).waitFor();
+    await page.locator(".saved-instrument").waitFor();
+    assert.equal(await page.locator(".instrument-form").count(),0);
+    assert.equal(await button("完成").count(),0);
     await page.getByText(/流量计总组已授权/).waitFor();
     assert.equal(count("protocol_profiles"), 2);
     assert.deepEqual(issued, ["123456789012346"]);
@@ -218,6 +237,7 @@ async function run() {
     assert.equal(await page.locator(".setup-value").count(), 0);
     await shot("instrument-connected-mobile");
     await page.getByRole("link", { name: "查看仪器详情 →" }).click();
+    await button("高级维护").click();
     await page.getByText(/流量计总组已授权/).waitFor();
     await page.goto(origin + "/devices?add=1");
     await page.getByLabel("仪器编号").fill("TEST-FM04");
@@ -334,6 +354,7 @@ async function run() {
     app.dtuSend=poll.manage;
     const devicePage=origin+"/devices/TEST-FM03";
     await page.goto(devicePage);
+    await button("高级维护").click();
     await page.getByText("等待管理任务上报",{exact:true}).waitFor();
     await page.getByText("重启与自动重启设置").click();
     assert.ok(await button("立即重启").isDisabled());
@@ -382,7 +403,7 @@ async function run() {
     await dialog.getByRole("button", {name:"取消"}).click();
     assert.deepEqual(revoked, []);
     await page.setViewportSize({width:1440,height:960});
-    await button("传感器管理").click();
+    await page.locator("nav").getByRole("link",{name:"设备管理"}).click();
     await removeFrom("TEST-FM04").click();
     const digits = dialog.getByLabel("输入 IMEI 末四位确认");
     await digits.fill("2346");
@@ -446,6 +467,7 @@ async function run() {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await shot("rain-mobile");
     await page.locator(".live-id").getByRole("link",{name:rainId}).click();
+    await button("高级维护").click();
     await page.getByText(/雨量计总组已授权/).waitFor();
     await page.getByLabel("低压预警值（V）").fill("3.5");
     await button("保存电压预警").click();

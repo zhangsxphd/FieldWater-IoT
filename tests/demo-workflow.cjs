@@ -14,6 +14,7 @@ async function run() {
       : process.env.CI ? {} : { channel: "chrome" });
     const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
     const errors = [], origins = new Set();
+    page.setDefaultTimeout(12000);
     page.on("pageerror", e => errors.push(e.message));
     page.on("console", msg => { if (["error", "warning"].includes(msg.type())) errors.push(msg.text()); });
     page.on("request", request => {
@@ -104,14 +105,15 @@ async function run() {
     await row("level").locator("time").click();
     await page.locator(".raw-bytes").waitFor();
     assert.match(await page.locator("main").innerText(), /demo-level/);
-    await nav("数据总览").click();
+    await button("关闭详情").click();
+    await nav("首页总览").click();
     await page.getByRole("link", { name: "编辑田块图" }).click();
     await button("编辑田块").waitFor();
     assert.equal(new URL(page.url()).pathname, "/research/map/demo-irrigation");
     for (const path of ["/monitor", "/history", "/analysis"]) {
       await open(path);
       await page.locator("tbody tr").first().waitFor();
-      assert.equal(new URL(page.url()).searchParams.get("sensor_id"), "demo-level");
+      assert.equal(new URL(page.url()).searchParams.get("sensor_id"), path === "/monitor" ? null : "demo-level");
     }
     for (const path of ["/devices", "/devices/demo-flow", "/diagnostics", "/settings"]) await open(path);
     await open("/");
@@ -119,15 +121,15 @@ async function run() {
     for (const [index, metric] of ["田面水位", "瞬时流量", "雨量示值"].entries()) {
       await row(["level","flow","rain"][index]).getByRole("link", { name: "查看指标趋势 →" }).click();
       // Home also has a trend now. Wait for the target screen before inspecting its points.
-      await page.getByRole("heading", { name:"趋势与测量追溯" }).waitFor();
+      await page.getByRole("heading", { name:"选中设备趋势" }).waitFor();
       await page.locator(".chart circle").first().waitFor();
       assert.equal(new URL(page.url()).searchParams.get("measurement_code"), metric);
       assert.equal(new URL(page.url()).searchParams.get("plot_id"), ["demo-field", "demo-inlet", null][index]);
       assert.equal(await page.locator(".chart circle").count(), 13);
-      await nav("数据总览").click();
+      await nav("首页总览").click();
     }
     await row("level").getByRole("link", { name: "查看指标趋势 →" }).click();
-    await page.locator(".context-tabs").getByRole("link", { name: "历史数据" }).click();
+    await page.locator(".context-tabs").getByRole("link", { name: "历史趋势" }).click();
     await page.getByRole("heading", { name: "有效测量记录" }).waitFor();
     await page.locator("tbody tr").first().waitFor();
     assert.equal(await page.locator("tbody tr").count(), 13);
@@ -152,25 +154,33 @@ async function run() {
     await page.getByRole("link", { name: /查看 #/ }).first().click();
     await page.locator(".raw-bytes").waitFor();
     assert.match(await page.locator("main").innerText(), /local-demo/);
+    await button("关闭详情").click();
     await nav("试验管理").click();
+    await button("小区管理").click();
     await page.getByText("观测田 A", { exact: true }).first().waitFor();
     assert.match(await page.locator("main").innerText(), /进水口/);
 
-    await nav("数据总览").click();
+    await nav("首页总览").click();
     await page.getByRole("link", { name: "练习雨量告警处置 →" }).click();
+    await button("详情").click();
     await page.getByRole("link", { name: /查看原始证据 #/ }).click();
     await page.locator(".raw-bytes").waitFor();
     assert.match(await page.locator("main").innerText(), /无效/);
+    await button("关闭详情").click();
     await nav("告警管理").click();
     await button("确认并记录处理").click();
     await page.locator("[name=note]").fill("演练中已复核雨量原文。");
     await button("保存处理记录").click();
+    await page.getByText("已确认，等待新的恢复证据。").waitFor();
+    await page.getByLabel("告警状态").selectOption("all");
     await page.locator(".alarm-item").getByText("已确认 · 故障未恢复", { exact: true }).waitFor();
     await button("补入有效雨量样本").click();
     await page.locator(".alarm-item").getByText("已恢复", { exact: true }).waitFor();
+    await button("详情").click();
     await page.getByText(/查看处置时间线/).click();
     await page.getByText("收到恢复证据", { exact: true }).waitFor();
     await screenshot("demo-alarm-recovered");
+    await button("关闭详情").click();
     await button("再次演练异常").click();
     await page.locator(".alarm-item").getByText("待处理", { exact: true }).waitFor();
     assert.equal(await page.locator(".alarm-item").count(), 2);

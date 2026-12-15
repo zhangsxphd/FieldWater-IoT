@@ -1,13 +1,7 @@
 import React, { useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { Waves, Gauge, CloudRain, Radio, TriangleAlert, ArrowUpRight } from "lucide-react";
 import { fmt, labels, query, types } from "../shared.jsx";
-import { useScope } from "../layouts/Scope.jsx";
-
-function Link({ to, ...rest }) {
-  const { filters, to: scoped } = useScope();
-  return <RouterLink {...rest} to={scoped(to)} state={{ homeScope: filters }} />;
-}
 
 const icons = { water_level: Waves, electromagnetic_flow: Gauge, rainfall: CloudRain };
 
@@ -120,7 +114,7 @@ export function SharedRain({ gauges, demo, experiment }) {
         <strong><CloudRain size={18} />全场雨量</strong>
         <span className="station-number">—</span>
         <span>{experiment ? "未关联雨量计" : "待接入"}</span>
-        {experiment && <Link to="/research">登记安装 →</Link>}
+        {experiment && <Link to={"/research?"+query({experiment_id:experiment,tab:"instruments"})}>分配仪器 →</Link>}
       </div>
     );
   const { metric, sample, warning } = r;

@@ -26,7 +26,7 @@ export default function FlowConnection({ sensor, reload }) {
     <p>银尔达 D100L1 · RS485 透传 · 站号 1 · 瞬时流量与正向累计量</p>
     <p className="note">只读联调数据待现场核实，暂不计入统计。</p>
     <div className="instrument-actions">
-      <Link to="/devices?tab=groups&group=flow">查看流量计总组 →</Link>
+      <Link to="/maintenance/mqtt?group=flow">查看流量计总组 →</Link>
       <Link to={"/diagnostics?gateway_id=" + encodeURIComponent(gateway)}>接收诊断 →</Link>
     </div>
   </Panel></>;

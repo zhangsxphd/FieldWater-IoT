@@ -10,7 +10,7 @@ import Equipment from "./pages/Equipment.jsx";
 import DeviceDetail from "./pages/DeviceDetail.jsx";
 import Research from "./pages/Research.jsx";
 import DataWorkspace from "./pages/DataWorkspace.jsx";
-import Diagnostics from "./pages/Diagnostics.jsx";
+import Maintenance from "./pages/Maintenance.jsx";
 import { Alarms, Settings as SettingsPage } from "./pages/Operations.jsx";
 import { Empty, RuntimeMode, State, useData } from "./shared.jsx";
 import "./style.css";
@@ -44,7 +44,9 @@ function Workspace({ mode }) {
             <Route path="/monitor" element={<DataWorkspace mode="monitor" />} />
             <Route path="/history" element={<DataWorkspace mode="history" />} />
             <Route path="/analysis" element={<DataWorkspace mode="analysis" />} />
-            <Route path="/diagnostics" element={<Diagnostics />} />
+            <Route path="/export" element={<DataWorkspace mode="export" />} />
+            <Route path="/diagnostics" element={<Maintenance />} />
+            <Route path="/maintenance/:section" element={<Maintenance />} />
             <Route path="/alarms" element={<Alarms />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route

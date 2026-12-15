@@ -29,6 +29,7 @@ const root = resolve(__dirname, "..");
         viewport: { width: 1440, height: 960 },
       }),
       errors = [];
+    page.setDefaultTimeout(12000);
     page.on("pageerror", (e) => errors.push(e.message));
     const evidence = process.env.FIELDWATER_QA_OUTPUT;
     if (evidence) {
@@ -60,12 +61,21 @@ const root = resolve(__dirname, "..");
     assert.match(await page.title(), /田水智联/);
     assert.equal(await page.locator(".demo-badge, .station-pin, .field-timeline, .field-trace, .onboarding").count(), 0);
     assert.equal(await page.locator("vite-error-overlay").count(), 0);
+    const checkTitle = async () => {
+      assert.equal(await page.locator("main h1, main .workspace-heading, main .page-title").count(),0,page.url());
+      assert.equal(await page.locator("nav > a[aria-current=page]").count(),1,page.url());
+    };
+    await checkTitle();
     await shot("overview-empty-desktop");
     for (const route of [
       "/devices",
       "/research",
       "/monitor",
       "/history",
+      "/export",
+      "/maintenance/profiles",
+      "/maintenance/checks",
+      "/maintenance/system",
       "/analysis",
       "/diagnostics",
       "/alarms",
@@ -75,20 +85,22 @@ const root = resolve(__dirname, "..");
         waitUntil: "networkidle",
       });
       assert.equal(await page.locator("main .page-title, main .workflow-strip").count(), 0, route);
-      assert.equal(await page.locator("main h1.sr-only").count(), 1, route);
+      await checkTitle();
+      assert.equal(await page.locator(".top select").count(),0);
       assert.ok(await page.locator("main .panel").first().isVisible(), route);
       assert.doesNotMatch(await page.locator("main").innerText(), /先登记网关，再关联仪器|按试验、小区和仪器安装时段组织数据/);
       assert.equal(await page.locator("vite-error-overlay").count(), 0);
     }
     await page.getByRole("link", { name: "设备管理", exact: true }).click();
-    await page.getByRole("button", { name: "网关管理", exact: true }).click();
+    await page.getByRole("link", { name: "高级维护", exact: true }).click();
+    await page.getByRole("link", {name:"网关与通信",exact:true}).click();
     await page.getByRole("button", { name: "登记网关", exact: true }).click();
     await page.locator("[name=id]").fill("qa-gateway");
     await page.locator("[name=name]").fill("隔离验收网关");
     await page.locator("[name=timeout_seconds]").fill("3600");
     await page.getByRole("button", { name: "保存", exact: true }).click();
     await page.getByText("登记成功。", { exact: false }).waitFor();
-    await page.getByRole("button", { name: "传感器管理", exact: true }).click();
+    await page.locator("nav").getByRole("link", { name: "设备管理", exact: true }).click();
     for (const suffix of ["a", "b"]) {
       await page.getByRole("button", { name: "添加仪器", exact: true }).click();
       await page.getByRole("button", { name: "关联已有网关", exact: true }).click();
@@ -104,7 +116,7 @@ const root = resolve(__dirname, "..");
         .waitFor();
     }
     assert.equal(
-      await page.getByText("无有效数据", { exact: true }).count(),
+      await page.locator("tbody").getByText("无有效数据", { exact: true }).count(),
       2,
     );
     await page
@@ -127,6 +139,7 @@ const root = resolve(__dirname, "..");
       .filter({ hasText: "qa-sensor-a" })
       .getByRole("link", { name: "隔离仪器A", exact: true })
       .click();
+    await page.getByRole("link",{name:"协议档案",exact:true}).click();
     await page
       .getByRole("button", { name: "新增档案版本", exact: true })
       .click();
@@ -176,33 +189,34 @@ const root = resolve(__dirname, "..");
       await page.getByText("隔离小区" + suffix, { exact: true }).waitFor();
     }
     const boundary = local(Date.now() - 3600000);
-    await page.getByRole("button", { name: "记录安装", exact: true }).click();
+    await page.getByRole("button", { name: "关联仪器", exact: true }).click();
+    await page.getByRole("button", { name: "分配仪器", exact: true }).click();
     await page.locator("[name=sensor_id]").selectOption("qa-sensor-a");
     await page.locator("[name=plot_id]").selectOption("qa-plot-a");
     await page.locator("[name=start_at]").fill(local(Date.now() - 7200000));
-    await page.getByRole("button", { name: "保存记录", exact: true }).click();
-    await page.getByRole("button", { name: "结束安装", exact: true }).waitFor();
-    await page.getByRole("button", { name: "记录安装", exact: true }).click();
+    await page.getByRole("button", { name: "保存分配", exact: true }).click();
+    await page.getByRole("button", { name: "解除关联", exact: true }).waitFor();
+    await page.getByRole("button", { name: "分配仪器", exact: true }).click();
     await page.locator("[name=sensor_id]").selectOption("qa-sensor-a");
     await page.locator("[name=plot_id]").selectOption("qa-plot-b");
     await page.locator("[name=start_at]").fill(boundary);
-    await page.getByRole("button", { name: "保存记录", exact: true }).click();
+    await page.getByRole("button", { name: "保存分配", exact: true }).click();
     await page.getByRole("alert").filter({ hasText: "不能重叠" }).waitFor();
     await page.getByRole("button", { name: "取消", exact: true }).click();
-    await page.getByRole("button", { name: "结束安装", exact: true }).click();
+    await page.getByRole("button", { name: "解除关联", exact: true }).click();
     await page.locator("[name=end_at]").fill(boundary);
     await page
-      .getByRole("button", { name: "确认结束安装", exact: true })
+      .getByRole("button", { name: "确认解除关联", exact: true })
       .click();
     await page
       .getByText("旧安装记录已结束，历史归属保留。", { exact: true })
       .waitFor();
-    await page.getByRole("button", { name: "记录安装", exact: true }).click();
+    await page.getByRole("button", { name: "分配仪器", exact: true }).click();
     await page.locator("[name=sensor_id]").selectOption("qa-sensor-a");
     await page.locator("[name=plot_id]").selectOption("qa-plot-b");
     await page.locator("[name=start_at]").fill(boundary);
-    await page.getByRole("button", { name: "保存记录", exact: true }).click();
-    await page.getByRole("button", { name: "结束安装", exact: true }).waitFor();
+    await page.getByRole("button", { name: "保存分配", exact: true }).click();
+    await page.getByRole("button", { name: "解除关联", exact: true }).waitFor();
     await shot("research-isolated-desktop");
     const { ingest } = await import("../backend/src/ingest.js");
     const db = openDatabase(file);
@@ -268,6 +282,14 @@ const root = resolve(__dirname, "..");
     assert.equal(await page.locator(".field-trace circle").count(), 2);
     assert.equal(await page.locator(".field-trace line").count(), 0);
     await shot("field-dashboard-isolated");
+    await page.locator('[data-feature="a"]').click();
+    assert.equal(new URL(page.url()).searchParams.has("plot_id"),false);
+    await page.locator("nav").getByRole("link",{name:"设备管理"}).click();
+    await page.getByText("隔离仪器B",{exact:true}).waitFor();
+    assert.equal(await page.locator("tbody tr").count(),2);
+    await page.getByLabel("设备归属").selectOption("missing");
+    assert.equal(await page.locator("tbody tr").count(),1);
+    assert.match(await page.locator("tbody").innerText(),/隔离仪器B/);
     await page.goto(base + "/devices?tab=sensors", {
       waitUntil: "networkidle",
     });
@@ -289,8 +311,11 @@ const root = resolve(__dirname, "..");
     await page.getByText("算术均值", { exact: false }).waitFor();
     assert.match(await page.locator("main").innerText(), /1.5 test_unit/);
     await page.locator("[name=time_basis]").selectOption("measured_at");
-    await page.locator("[name=experiment_id]").selectOption("qa-trial");
-    await page.locator("[name=plot_id]").selectOption("qa-plot-b");
+    await page.getByLabel("监测范围试验").selectOption("qa-trial");
+    await page.getByLabel("监测范围小区").selectOption("qa-plot-b");
+    await page.locator("[name=sensor_id]").selectOption("qa-sensor-a");
+    await page.locator("[name=series]").selectOption(JSON.stringify(["test_register","test_unit"]));
+    await page.locator("[name=time_basis]").selectOption("measured_at");
     await page.getByRole("button", { name: "查询", exact: true }).click();
     await page.getByText("1.5 test_unit", { exact: true }).waitFor();
     assert.match(page.url(), /time_basis=measured_at/);
@@ -342,6 +367,15 @@ const root = resolve(__dirname, "..");
       await page.locator(".raw-profile").innerText(),
       /isolated-test-parser/,
     );
+    await page.getByRole("button",{name:"关闭详情"}).click();
+    await page.getByRole("button",{name:"异常报文"}).click();
+    await page.waitForURL("**/diagnostics?tab=exceptions");
+    await page.getByText(/包含未成功解析/).waitFor();
+    await page.locator("tbody").getByText("拒绝入测量库").waitFor();
+    assert.equal(await page.locator("tbody tr").count(),1);
+    await page.getByRole("button",{name:"通信事件"}).click();
+    await page.getByRole("heading",{name:"通信事件"}).waitFor();
+    assert.equal(await page.locator(".raw-bytes").count(),0);
     await page.goto(base + "/diagnostics?parse_status=rejected", {
       waitUntil: "networkidle",
     });
@@ -423,6 +457,8 @@ const root = resolve(__dirname, "..");
     await page
       .getByRole("button", { name: "保存处理记录", exact: true })
       .click();
+    await page.getByText("已确认，等待新的恢复证据。").waitFor();
+    await page.locator("[name=status]").selectOption("acknowledged");
     await page
       .locator(".alarm-item")
       .getByText("已确认 · 故障未恢复", { exact: true })
@@ -456,7 +492,7 @@ const root = resolve(__dirname, "..");
     } finally {
       recoveryDb.close();
     }
-    await page.getByRole("button", { name: "刷新", exact: true }).click();
+    await page.locator("[name=status]").selectOption("resolved");
     await page
       .locator(".alarm-item")
       .getByText("已恢复", { exact: true })
@@ -465,6 +501,10 @@ const root = resolve(__dirname, "..");
     for (const route of [
       "/monitor",
       "/history",
+      "/export",
+      "/maintenance/profiles",
+      "/maintenance/checks",
+      "/maintenance/system",
       "/analysis",
       "/diagnostics",
       "/alarms",
@@ -475,7 +515,7 @@ const root = resolve(__dirname, "..");
       await page.goto(base + route, {
         waitUntil: "networkidle",
       });
-      assert.ok((await page.locator("h1").textContent()).length > 0);
+      await checkTitle();
     }
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(base + "/", { waitUntil: "networkidle" });
@@ -495,7 +535,7 @@ const root = resolve(__dirname, "..");
       }),
     );
     await page
-      .getByRole("link", { name: "接收诊断", exact: true })
+      .getByRole("link", { name: "高级维护", exact: true })
       .last()
       .click();
     await page.getByRole("alert").waitFor();

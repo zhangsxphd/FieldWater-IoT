@@ -1,4 +1,4 @@
-import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
+import { Link } from "react-router-dom";
 import AmapLayer from "./AmapLayer.jsx";
 import StartLayout from "./StartLayout.jsx";
 import { fieldLayout } from "../../../backend/src/field-layout.js";
@@ -23,7 +23,7 @@ import { isPlot } from "../map/model.js";
 import Canvas from "../map/Canvas.jsx";
 import { stationReading, StationPins, StationRow, SharedRain } from "./FieldReadings.jsx";
 import { PlotPicker, PlotOverview } from "./PlotOverview.jsx";
-import { fmt } from "../shared.jsx";
+import { fmt, query } from "../shared.jsx";
 import "../map/map.css";
 import "./field-board.css";
 
@@ -96,14 +96,13 @@ function Timeline({ frames, replay, disabled }) {
 
 export default function FieldBoard({ snapshot, demo }) {
   const { data, error, select } = snapshot;
-  const { filters, change } = useScope();
   const { at, experiments, experiment_id: id, stations } = data;
   const preview = !data.map;
   const map = data.map ?? { mode: "plan", items: fieldLayout() };
   const name = experiments.find((e) => e.id === id)?.name;
   const [starting, start] = useState(false);
   const [target, focus] = useState(() => ({
-    key: data.scope?.plot_id ? map.items.find(item => item.plot_id === data.scope.plot_id)?.key : undefined,
+    key: snapshot.initialPlot ? map.items.find(item => item.plot_id === snapshot.initialPlot)?.key : undefined,
   }));
   const [fit, reset] = useState(0);
   const [compare, showComparison] = useState(false);
@@ -150,15 +149,13 @@ export default function FieldBoard({ snapshot, demo }) {
   const gauges = readings.filter(shared);
   const rows = readings.filter((r) => !shared(r));
   const plots = items
-    .filter(item => isPlot(item) && (!filters.plot_id || item.plot_id === filters.plot_id))
+    .filter(isPlot)
     .sort((a, b) => a.label.localeCompare(b.label, "zh-CN", { numeric: true }));
   const plot = isPlot(selected) ? selected : null;
   const hits = plot ? rows.filter((r) => r.plot_id === plot.plot_id) : [];
   const visible = plot ? hits : rows;
   function chooseFeature(item) {
-    if (filters.plot_id && item?.plot_id && item.plot_id !== filters.plot_id) {
-      change({ ...filters, plot_id: item.plot_id });
-    } else focus({ key: item?.key });
+    focus({ key: item?.key });
   }
   function pick(p) {
     focus({ key: p?.key });
@@ -393,7 +390,7 @@ export default function FieldBoard({ snapshot, demo }) {
               ) : rows.length ? (
                 <div className="empty">
                   {plot?.label} 暂无在用水位计或流量计
-                  <Link to="/research">登记安装记录 →</Link>
+                  <Link to={"/research?"+query({experiment_id:id,tab:"instruments"})}>分配仪器 →</Link>
                 </div>
               ) : (
                 [
@@ -411,7 +408,7 @@ export default function FieldBoard({ snapshot, demo }) {
                     </div>
                     <div className="station-meta">
                       {preview ? "待接入" : "未关联仪器"}
-                      {!preview && <Link to="/research">登记安装 →</Link>}
+                      {!preview && <Link to={"/research?"+query({experiment_id:id,tab:"instruments"})}>分配仪器 →</Link>}
                     </div>
                   </article>
                 ))

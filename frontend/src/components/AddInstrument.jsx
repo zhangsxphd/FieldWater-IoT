@@ -1,6 +1,7 @@
-import React, { useContext, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { Panel, RuntimeMode, post, types } from "../shared.jsx";
+import { FormDialog } from "./WorkspaceKit.jsx";
+import React, { useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { post, types } from "../shared.jsx";
 
 export function MqttAccount({ id, state, group = "flow" }) {
   const [retryResult, setAccount] = useState(null);
@@ -25,10 +26,8 @@ export function MqttAccount({ id, state, group = "flow" }) {
 }
 
 export default function AddInstrument({ close, reload, shared }) {
-  const hosted = useContext(RuntimeMode) === "hosted";
   const [params] = useSearchParams();
   const [kind, setKind] = useState(params.get("group") === "rain" ? "rain-01" : "flow-01");
-  const [saved, setSaved] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const flow = kind === "flow-01", rain = kind === "rain-01";
@@ -41,26 +40,11 @@ export default function AddInstrument({ close, reload, shared }) {
       const result = await post("/instruments", {
         ...values, type: flow ? "electromagnetic_flow" : rain ? "rainfall" : kind, template: flow || rain ? kind : null,
       });
-      setSaved(result);
-      reload();
+      reload(result);
     } catch (e) { setError(e.message); }
     finally { setBusy(false); }
   }
-  if (saved) return <Panel title="仪器已添加" extra={<button onClick={close}>完成</button>}>
-    <div className="instrument-setup">
-      <p role="status"><strong>{saved.name}</strong>{!saved.name.endsWith(saved.id) && " · " + saved.id} 已关联 IMEI {saved.gateway_id}。</p>
-      {saved.template ? <>
-        {saved.mqtt && <MqttAccount id={saved.id} state={saved.mqtt.state} group={saved.mqtt.group} />}
-        <p>{rain ? "仪表累计雨量（mm）" : "瞬时流量和正向累计量"}已建档。可在首页查看读数或选择仪器立即查询。</p>
-        {hosted && <Link to={"/devices?tab=groups&group=" + (rain ? "rain" : "flow")}>查看{rain ? "雨量计" : "流量计"}总组 →</Link>}
-      </> : <p>请按仪表的实际协议补充档案并配置通信账号。</p>}
-      <div className="instrument-actions">
-        <Link to={"/devices/" + encodeURIComponent(saved.id)}>查看仪器详情 →</Link>
-        <Link to={"/diagnostics?gateway_id=" + saved.gateway_id}>接收诊断 →</Link>
-      </div>
-    </div>
-  </Panel>;
-  return <Panel title="添加仪器" extra={<button disabled={busy} onClick={close}>取消</button>}>
+  return <FormDialog title="添加仪器" saving={busy} close={close}>
     <form className="form-grid instrument-form" onSubmit={submit}>
       <label className="wide">仪器类型<select value={kind} disabled={busy} onChange={e => setKind(e.target.value)}>
         <option value="flow-01">电磁流量计 · 流量计总组（银尔达 D100L1）</option>
@@ -79,10 +63,11 @@ export default function AddInstrument({ close, reload, shared }) {
           : "此类型独立接入。通信账号和协议档案需另行配置。"}</p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="instrument-actions">
+          <button type="button" disabled={busy} onClick={close}>取消</button>
           <button className="primary" disabled={busy}>{busy ? "添加中…" : "确认添加"}</button>
           {shared && <button type="button" disabled={busy} onClick={shared}>关联已有网关</button>}
         </div>
       </div>
     </form>
-  </Panel>;
+  </FormDialog>;
 }

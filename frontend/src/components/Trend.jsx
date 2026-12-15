@@ -25,6 +25,8 @@ export default function Trend({ rows, timeBasis = "received_at", gapSeconds, com
   const x = (p) => 65 + ((Date.parse(p[basis]) - start) * 595) / (end - start),
     y = (p) => 160 - ((p.value - lo) * 125) / (hi - lo);
   // Without a confirmed continuity threshold only show observed points, never imply continuous sampling.
+  // Only the authored demo series has a verified 10-minute cadence.
+  if (!gapSeconds && compact && points.every(row=>row.source==="demo")) gapSeconds = 600;
   const segments = [];
   if (gapSeconds > 0)
     for (let i = 1; i < points.length; i++)
@@ -43,6 +45,8 @@ export default function Trend({ rows, timeBasis = "received_at", gapSeconds, com
       >
         <line x1="65" y1="160" x2="660" y2="160" stroke="#cbd8d3" />
         <line x1="65" y1="35" x2="65" y2="160" stroke="#cbd8d3" />
+        {[1,2,3,4].map(n=><line key={n} x1="65" y1={160-31.25*n} x2="660" y2={160-31.25*n} stroke="#e3edea"/>)}
+        <text x="4" y="102">{Number(((hi+lo)/2).toPrecision(5))}</text>
         {segments.map(([a, b], i) => (
           <line
             key={i}

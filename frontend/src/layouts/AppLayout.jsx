@@ -1,75 +1,175 @@
 import React, { useEffect, useState } from "react";
-import { NavLink, Link, useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
-  Activity, Bell, ChartNoAxesColumn, Database, FlaskConical, House, Leaf, LogOut,
-  PanelLeftClose, PanelLeftOpen, Server, Settings, UserRound, Wrench,
+  Activity,
+  Bell,
+  ChartNoAxesColumn,
+  ChartPie,
+  ChevronDown,
+  Download,
+  FlaskConical,
+  House,
+  Landmark,
+  Leaf,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  RefreshCw,
+  Server,
+  Settings,
+  TrendingUp,
+  UserRound,
+  Wrench,
 } from "lucide-react";
 import { post } from "../shared.jsx";
-import { useScope, ScopeBar } from "./Scope.jsx";
+import { useScope } from "./Scope.jsx";
 
+export const monitorTabs = [
+  ["/monitor", "实时监测", Activity],
+  ["/history", "历史趋势", TrendingUp],
+  ["/analysis", "数据分析", ChartPie],
+  ["/export", "数据导出", Download],
+];
 const navigation = [
   ["/", "首页总览", House, "首页"],
   ["/devices", "设备管理", Server, "设备"],
   ["/research", "试验管理", FlaskConical, "试验"],
-  ["/monitor", "监测分析", ChartNoAxesColumn, "监测"],
+  ["/monitor", "监测数据", ChartNoAxesColumn, "监测"],
   ["/alarms", "告警管理", Bell, "告警"],
-  ["/history", "数据中心", Database, "数据"],
   ["/settings", "系统设置", Settings, "设置"],
-  ["/diagnostics", "接收诊断", Activity, "诊断"],
+  ["/diagnostics", "高级维护", Wrench, "维护"],
 ];
-const pageNames = { "/analysis": "数据分析", "/history":"历史数据", "/monitor":"实时监测" };
 
 async function signOut() {
-  try { await post("/logout", {}); }
-  finally { window.location.replace("/"); }
+  try {
+    await post("/logout", {});
+  } finally {
+    window.location.replace("/");
+  }
 }
 
 export default function AppLayout({ mode, children }) {
   const { pathname, search } = useLocation();
-  const scope = useScope();
+  const { catalog } = useScope();
   const [compact, toggle] = useState(false);
   const demo = mode === "demo";
-  const title = pageNames[pathname] || navigation.find(([url]) => url === pathname)?.[1];
-  const group = pathname === "/devices" && new URLSearchParams(search).get("tab") === "groups";
-  const global = group || ["/diagnostics","/settings"].includes(pathname);
-  const detail = !title;
+  const monitoring = monitorTabs.some(([url]) => url === pathname);
+  const current = monitoring
+    ? "/monitor"
+    : pathname.startsWith("/maintenance/")
+      ? "/diagnostics"
+      : "/" + pathname.split("/")[1];
+  const sites = catalog.data?.sites;
   useEffect(() => {
     document.title = demo ? "田水智联 · 演示模式" : "田水智联 FieldWater IoT";
   }, [demo]);
-  return <div className="workspace" data-compact={compact}>
-    <aside className="rail">
-      <Link to={scope.home} className="wordmark" aria-label="田水智联">
-        <Leaf size={32} /><span>田水智联<small>FieldWater IoT</small></span>
-      </Link>
-      <nav aria-label="主导航">
-        {navigation.map(([url, name, Icon, short]) => <React.Fragment key={url}>
-          {url === "/diagnostics" && <div className="maintenance"><Wrench size={16} /><span>高级维护</span></div>}
-          <NavLink to={url === "/" ? scope.home : scope.to(url)} end={url === "/"} title={name}
-            aria-label={url === "/" ? "数据总览" : name}
-            className={({isActive}) => (isActive || (pathname === "/analysis" && url === "/monitor")) ? "active" : ""}>
-            <Icon size={19} /><span>{name}</span><small>{short}</small>
-          </NavLink>
-        </React.Fragment>)}
-      </nav>
-    </aside>
-    <header className="top workspace-tools">
-      <button className="rail-toggle" aria-label={compact ? "展开导航" : "收起导航"} onClick={() => toggle(!compact)}>
-        {compact ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
-      </button>
-      <Link to={scope.home} className="mobile-brand"><Leaf size={19} />田水智联</Link>
-      {global || detail ? <span className="workspace-area">{global ? "全平台" : pathname.startsWith("/research/map/") ? "田块图编辑" : "仪器档案"}</span> : <ScopeBar />}
-      <div className="account">
-        {demo && <><span className="demo-badge">演示模式</span><a href="http://127.0.0.1:5181/">返回正式平台 ↗</a></>}
-        <Link to={scope.to("/alarms?status=open")} title="待处理告警" aria-label="查看待处理告警"><Bell size={19} /></Link>
-        {mode === "hosted" ? <>
-          <span className="operator"><UserRound size={17} />管理员</span>
-          <button title="退出登录" aria-label="退出登录" onClick={signOut}><LogOut size={17} /><span>退出登录</span></button>
-        </> : !demo && <Link to="/settings">本地环境</Link>}
-      </div>
-    </header>
-    <main className="workspace-main">
-      {title && pathname !== "/" && <h1 className="sr-only">{title}</h1>}
-      <React.Fragment key={scope.search}>{children}</React.Fragment>
-    </main>
-  </div>;
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
+  return (
+    <div className="workspace" data-compact={compact}>
+      <aside className="rail">
+        <Link to="/" className="wordmark" aria-label="田水智联">
+          <Leaf size={36} />
+          <span>
+            田水智联<small>FieldWater IoT</small>
+          </span>
+        </Link>
+        <nav aria-label="主导航">
+          {navigation.map(([url, name, Icon, short]) => (
+            <React.Fragment key={url}>
+              <Link
+                to={url}
+                title={name}
+                aria-label={name}
+                aria-current={current === url ? "page" : undefined}
+                className={(current === url ? "active " : "") + (url === "/diagnostics" ? "maintenance" : "")}
+              >
+                <Icon size={21} />
+                <span>{name}</span>
+                <small>{short}</small>
+                {url === "/diagnostics" && <ChevronDown size={16} />}
+              </Link>
+              {url === "/monitor" && monitoring && (
+                <div className="subnav">
+                  {monitorTabs.map(([path, title]) => (
+                    <Link to={path + search} className={pathname === path ? "active" : ""} key={path}>
+                      {title}
+                    </Link>
+                  ))}
+                </div>
+              )}
+              {url === "/diagnostics" && (
+                <div className="subnav">
+                  <Link className={pathname === "/diagnostics" ? "active" : ""} to="/diagnostics">
+                    接收诊断
+                  </Link>
+                  <Link
+                    className={pathname === "/maintenance/system" ? "active" : ""}
+                    to="/maintenance/system"
+                  >
+                    系统运维
+                  </Link>
+                </div>
+              )}
+            </React.Fragment>
+          ))}
+        </nav>
+      </aside>
+      <header className="top workspace-tools">
+        <button
+          className="rail-toggle"
+          aria-label={compact ? "展开导航" : "收起导航"}
+          onClick={() => toggle(!compact)}
+        >
+          {compact ? <PanelLeftOpen size={20} /> : <PanelLeftClose size={20} />}
+        </button>
+        <Link to="/" className="mobile-brand">
+          <Leaf size={19} />
+          田水智联
+        </Link>
+        <span className="workspace-area">
+          <Landmark size={21} />
+          {sites?.length === 1 ? sites[0].name : "田间监测平台"}
+        </span>
+        <div className="account">
+          {["/", "/monitor"].includes(pathname) && (
+            <span className="refresh-rate">
+              <RefreshCw size={17} />
+              自动刷新 · 5 秒
+            </span>
+          )}
+          {demo && (
+            <>
+              <span className="demo-badge">演示模式</span>
+              <a href="http://127.0.0.1:5181/">返回正式平台 ↗</a>
+            </>
+          )}
+          <Link to="/alarms" title="待处理告警" aria-label="查看待处理告警">
+            <Bell size={20} />
+          </Link>
+          {mode === "hosted" ? (
+            <>
+              <span className="operator">
+                <UserRound size={18} />
+                管理员
+              </span>
+              <button title="退出登录" aria-label="退出登录" onClick={signOut}>
+                <LogOut size={17} />
+                <span>退出登录</span>
+              </button>
+            </>
+          ) : (
+            !demo && (
+              <Link to="/settings">
+                <UserRound size={18} />
+                本地环境
+              </Link>
+            )
+          )}
+        </div>
+      </header>
+      <main className="workspace-main">{children}</main>
+    </div>
+  );
 }
