@@ -31,6 +31,9 @@ export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now
   const filePrefix = mode === 'demo' ? 'fieldwater-demo' : 'fieldwater';
   app.get('/api/devices/:id', async req => {
     const sid = resolveDeviceId(db, req.params.id);
+    const gid = db.prepare("SELECT gateway_id FROM sensors WHERE id=?").pluck().get(sid);
+    if (!gid) fail('仪器不存在', 404);
+    const alarms = listAlarms(db, { gateway_id: gid }, now());
     const sensor = sensors(db, now(), { readings: true }).find(s => s.id === sid);
     if (!sensor) fail('仪器不存在', 404);
     return { ...sensor,
@@ -43,7 +46,7 @@ export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now
       installations: listInstallations(db, { sensor_id: sensor.id }),
       recent_raw: rawRecords(db, { sensor_id: sensor.id, limit: 10 }),
       recent_events: events(db, { gateway_id: sensor.gateway_id, limit: 10 }),
-      alarms: listAlarms(db, { gateway_id: sensor.gateway_id }, now()).filter(a => !a.sensor_id || a.sensor_id === sensor.id),
+      alarms: alarms.filter(a => !a.sensor_id || a.sensor_id === sensor.id),
     };
   });
   app.get('/api/devices/:id/profiles', async req => {

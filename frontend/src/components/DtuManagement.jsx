@@ -16,9 +16,9 @@ function duration(ms) {
   const s=Math.floor(ms/1000);
   return Math.floor(s/86400)+" 天 "+Math.floor(s/3600)%24+" 时 "+Math.floor(s/60)%60+" 分 "+s%60+" 秒";
 }
-export function TaskDownload() {
+export function TaskDownload({rain=false}) {
   const [feedback,setFeedback]=useState("");
-  const link="/api/mqtt/groups/flow/task";
+  const link=rain?"/api/mqtt/groups/rain/task":"/api/mqtt/groups/flow/task";
   async function deliver(download) {
     try {
       const res=await fetch(link);
@@ -28,7 +28,7 @@ export function TaskDownload() {
       if (download) {
         const a=document.createElement("a");
         a.href=URL.createObjectURL(new Blob([text],{type:"text/plain;charset=utf-8"}));
-        a.download="fieldwater-flow-management.lua";
+        a.download=rain?"fieldwater-rain.lua":"fieldwater-flow-management.lua";
         a.click();
         setTimeout(()=>URL.revokeObjectURL(a.href),5000);
         setFeedback("已开始下载");
@@ -39,15 +39,23 @@ export function TaskDownload() {
     } catch { setFeedback(download ? "下载失败，请确认仍处于登录状态" : "请下载文件后复制全文"); }
   }
   return <details className="more-info dtu-task">
+    {rain ? <>
+      <summary>银尔达雨量采集与电压任务 · FWR1</summary>
+      <ol>
+        <li>仅用于 D100L2-Ym2，通道 1 绑定 RS485 串口 2，独占一台雨量计。先备份分组参数。</li>
+        <li>保留 MQTT 与串口配置，关闭自动轮询、其他任务和远程控制。将全文粘贴至「任务」并启用。任务接管串口接收，每次读表附带 DTU 时间和 VBATT。</li>
+        <li>核对仪器详情里的电压、采集时间和累计表值。若异常，停用任务并恢复原透传。</li>
+      </ol>
+    </> : <>
     <summary>银尔达设备管理任务 · fw-dtu-1</summary>
     <ol>
       <li>先备份银尔达分组参数。仅适用于 D100L1-Ym2、通道 1、RS485 串口 2、站号 1 的单表设备。任务会接管所有网络下行，请先用一台表验证。</li>
       <li>保留 MQTT、证书、串口及上下行主题。关闭自动轮询、其他任务、数据流模板和通用远程控制命令。</li>
       <li>「定位」开启基站定位自动更新，关闭独立位置上报。将任务全文粘贴到「任务」，只启用这一项，保存并同步。</li>
       <li>设备重新连接后，核对仪器详情里的状态时间，并查询流量。若读表中断，恢复备份的分组参数。</li>
-    </ol>
+    </ol></>}
     <div className="instrument-actions">
-      <button type="button" onClick={()=>deliver(true)}><Download size={16}/>下载管理任务</button>
+      <button type="button" onClick={()=>deliver(true)}><Download size={16}/>{rain?"下载雨量任务":"下载管理任务"}</button>
       <button type="button" onClick={()=>deliver(false)}>复制任务全文</button>
       <span role="status">{feedback}</span>
     </div>

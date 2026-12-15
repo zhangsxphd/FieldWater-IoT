@@ -13,6 +13,7 @@ export function ingest(
     transport,
     source,
     deviceTimestamp = null,
+    readEnvelope,
     receivedAt = new Date().toISOString(),
     communicationVerified = false,
     profileId = null,
@@ -24,7 +25,7 @@ export function ingest(
   if (!Number.isFinite(Date.parse(receivedAt)))
     throw new Error("invalid server receipt time");
   receivedAt = new Date(receivedAt).toISOString();
-  const time = deviceTime(deviceTimestamp, receivedAt);
+  let time = deviceTime(deviceTimestamp, receivedAt);
   const comm = communicationVerified === true ? "verified" : "unverified";
   const result = db
     .prepare(
@@ -71,6 +72,20 @@ export function ingest(
     ).run(rawId);
     mark("rejected", "unknown sensor or gateway binding");
     return { rawId, rejected: true };
+  }
+  // Decode transport metadata only after the original bytes and binding are recorded.
+  let frame = rawPayload;
+  if (readEnvelope) {
+    let envelope;
+    try { envelope = readEnvelope(rawPayload); }
+    catch (error) {
+      mark("failed", String(error.message), "invalid");
+      return { rawId };
+    }
+    ({ frame, messageId, deviceTimestamp } = envelope);
+    time = deviceTime(deviceTimestamp, receivedAt);
+    db.prepare("UPDATE telemetry_raw SET message_id=?,device_timestamp=?,time_quality=? WHERE id=?")
+      .run(messageId, deviceTimestamp, time.time_quality, rawId);
   }
   // Duplicate lookup is scoped to verified, correctly bound deliveries, never to unauthenticated traffic.
   if (messageId) {
@@ -134,7 +149,7 @@ export function ingest(
   }
   let measurements;
   try {
-    const decoded = parse(rawPayload);
+    const decoded = parse(frame, rawId);
     measurements = Array.isArray(decoded) ? decoded : [decoded];
   } catch (error) {
     mark("failed", String(error.message), "invalid");

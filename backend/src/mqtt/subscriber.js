@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { connect } from "mqtt";
 import { createFlowPoller, createRainPoller } from "./flow-poller.js";
+import { evaluateAlarms } from "../alarms.js";
 import { expireCommands } from "./dtu.js";
 import { receivePacket } from "./receive.js";
 
@@ -59,7 +60,13 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
   client.on("close", () => { state.status = "disconnected"; flow.disconnect(); rain.disconnect(); });
   client.handleMessage = (packet, done) => {
     try {
-      if (!flow.receive(packet) && !rain.receive(packet)) receivePacket(db, packet);
+      if (!flow.receive(packet)) {
+        if (!rain.receive(packet)) receivePacket(db, packet);
+        else if (packet.payload.subarray(0,5).toString()==="FWR1:") {
+          try { evaluateAlarms(db); }
+          catch (error) { log.error({ code:error.code }, "Rain alarm evaluation failed"); }
+        }
+      }
     } catch (error) {
       state.last_error = "写入失败，正在重连";
       log.error({ code: error.code }, "FieldWater MQTT persistence failed");

@@ -45,12 +45,14 @@ export function evaluateAlarms(db, now = Date.now()) {
       const value=report?.[limit.channel];
       if (!fresh || report.raw_id<=limit.since_raw_id || !Number.isFinite(value)) continue;
       voltage.set(limit.gateway_id,{limit,value,report});
+      const gateway=gatewayMap.get(limit.gateway_id);
       if (value<limit.minimum_mv) desired.push({
         condition_key:"low_voltage:"+limit.gateway_id, kind:"low_voltage",
-        gateway_id:limit.gateway_id, sensor_id:gatewayMap.get(limit.gateway_id).flow_sensor,
+        gateway_id:limit.gateway_id, sensor_id:gateway.flow_sensor ?? gateway.rain_sensor,
         raw_id:report.raw_id, event_id:null, observed_at:report.observed_at,
         measurement_code:limit.channel,unit:"V",
-        message:"低电压 · "+(value/1000)+" V，低于设定值 "+(limit.minimum_mv/1000)+" V",
+        message:(gateway.rain_sensor ? gateway.rain_sensor+" 电池低电压" : "低电压")+" · "+(value/1000)+" V，低于设定值 "+(limit.minimum_mv/1000)+" V"+
+          (gateway.rain_sensor ? "。请检查供电，考虑延长雨量计组采集间隔。" : ""),
       });
     }
     for (const row of sensorRows) {

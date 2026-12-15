@@ -3,6 +3,7 @@ import React, { useContext, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Activity, CloudRain, Gauge, Waves } from "lucide-react";
 import { Panel, RuntimeMode, Status, fmt, post, query, types } from "../shared.jsx";
+import { RainVoltage } from "./RainPanel.jsx";
 import "./live-readings.css";
 
 const names = {
@@ -119,6 +120,7 @@ export default function LiveReadings({ rows, reload, stale = false }) {
             <span className={"metric-icon " + row.type}><Icon size={20} /></span>
             <div><Link to={"/devices/" + encodeURIComponent(row.id)}>{instrument(row)}</Link>
               <small>{row.flow || row.rain ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
+              {row.rain?.health && <small><RainVoltage rain={row.rain}/></small>}
               {row.flow?.health?.report && <small>{row.flow.health.fresh ? "" : "上次状态 · "}
                 模块 {row.flow.health.report.module_mv!=null ? row.flow.health.report.module_mv/1000+" V" : "—"} · CSQ {row.flow.health.report.csq ?? "—"}</small>}
               <div className="live-state"><Status value={row.gateway_status} />

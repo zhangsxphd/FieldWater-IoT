@@ -1,3 +1,6 @@
+import { evaluateAlarms, acknowledgeAlarm } from "../alarms.js";
+import { crc16 } from "../modules/protocols/rain-gauge/index.js";
+import { createExperiment, createPlot, createInstallation } from "../research.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
@@ -16,9 +19,9 @@ const read = "/api/instruments/" + encodeURIComponent(rain.id) + "/read";
 const origin = "https://field.test";
 const vector = "010302000a3843"; // Manual §4.4.1, in-memory fixture only.
 
-async function fixture(t) {
+async function fixture(t, startTime=Date.UTC(2026,0,1)) {
   const db = openDatabase(":memory:");
-  let time = Date.UTC(2026, 0, 1);
+  let time = startTime;
   const now = () => time;
   const secret = () => randomBytes(24).toString("hex");
   const password = secret(), flowKey = secret(), rainKey = secret();
@@ -139,4 +142,112 @@ test("bad, unsolicited, duplicate, late, interrupted rain replies are auditable 
   await assert.rejects(disconnect,/中断/);
   assert.equal(db.prepare("SELECT COUNT(*) FROM telemetry_raw WHERE parse_status IN ('failed','rejected') AND parse_error IS NOT NULL").pluck().get(),7);
   assert.equal(db.prepare("SELECT COUNT(*) FROM telemetry_measurements").pluck().get(),0);
+});
+
+const base=read.slice(0,-5);
+const stats=base+"/rainfall", threshold=base+"/dtu/threshold";
+
+function reports({poll,tick,reply,now}) {
+  let seq=0;
+  const boot=Math.floor(now()/1000);
+  return (ticks,extra={},delay=300000)=>{
+    tick(delay);
+    const pending=poll.readNow(rain.id);
+    const b=Buffer.from(vector,"hex");
+    b.writeUInt16BE(ticks,3);
+    b.writeUInt16LE(crc16(b.subarray(0,5)),5);
+    const envelope={imei:rain.imei,boot,seq:++seq,timestamp:Math.floor(now()/1000),hex:b.toString("hex"),module_mv:3731,...extra};
+    reply(vector,{payload:Buffer.from("FWR1:"+JSON.stringify(envelope))});
+    return pending;
+  };
+}
+
+test("rain battery alarms require new VBATT evidence and never change the schedule or enable DTU commands",async t=>{
+  const f=await fixture(t), {db,post,get,now}=f, send=reports(f);
+  assert.match((await get(root+"/task")).body,/PerGetVbattV/);
+  assert.equal((await post(base+"/dtu/command",{action:"restart"})).statusCode,409);
+  assert.equal((await post(threshold,{minimum_mv:3500,channel:"adc2"})).statusCode,400);
+  assert.equal((await post(threshold,{minimum_mv:3500,channel:"module_mv"})).statusCode,200);
+  await send(18,{module_mv:3468});
+  assert.equal(evaluateAlarms(db,now()).opened,1);
+  const alarm=db.prepare("SELECT * FROM alarms WHERE kind='low_voltage'").get();
+  assert.equal(alarm.sensor_id,rain.id);
+  assert.match(alarm.message,/延长/);
+  acknowledgeAlarm(db,alarm.id,{note:"test"},now());
+  await send(18,{module_mv:0});
+  assert.equal(evaluateAlarms(db,now()).resolved,0);
+  assert.equal((await get(base+"/dtu")).json().report.module_mv,undefined);
+  assert.equal((await get(root)).json().enabled,false);
+  await send(20,{module_mv:3500});
+  assert.equal(evaluateAlarms(db,now()).resolved,1);
+});
+
+test("timed rain uses a baseline, full history, installation endpoints and no cross-boundary attribution",async t=>{
+  const f=await fixture(t), {db,get,now,poll,reply}=f, send=reports(f);
+  const raw=poll.readNow(rain.id); reply(); await raw;
+  assert.equal((await get(stats)).json().count,0);
+  await send(18);
+  const start=new Date(now()).toISOString();
+  const initial=(await get(stats)).json();
+  assert.equal(initial.first.value,1.8);
+  assert.equal(initial.totals.range.mm,null);
+  assert.equal((await get(stats+"?hour=2026-02-30T15")).statusCode,400);
+  createExperiment(db,{id:"ex",name:"test"});
+  createPlot(db,{id:"p",name:"plot",experiment_id:"ex"});
+  createInstallation(db,{sensor_id:rain.id,plot_id:"p",start_at:start,end_at:new Date(now()+900000).toISOString()});
+  for (let i=1;i<=14;i++) await send(18+i*2);
+  const data=(await get(stats)).json();
+  assert.equal(data.count,15);
+  assert.equal(data.items.length,12);
+  assert.equal(data.experiments[0].mm,0.4);
+  assert.equal(data.totals.range.mm,2.8);
+  assert.equal(data.totals.hour.mm,0.6);
+  assert.equal(data.totals.hour.excluded,1);
+  assert.equal(data.totals.day.mm,2.8);
+  assert.equal(data.totals.month.mm,2.8);
+  const range=new URLSearchParams({start,end:new Date(Date.parse(start)+600000).toISOString()});
+  assert.equal((await get(stats+"?"+range)).json().totals.range.mm,0.4);
+  const old=(await get(stats+"?page=2")).json();
+  assert.equal(old.items.at(-1).reason,"首条基线");
+  assert.equal(old.totals.range.mm,2.8);
+  await send(0);
+  assert.match((await get(stats)).json().latest.reason,/清零/);
+  await send(12,{boot:Math.floor(now()/1000)});
+  const restarted=(await get(stats)).json();
+  assert.match(restarted.latest.reason,/重启/);
+  assert.equal(restarted.totals.range.mm,2.8);
+});
+
+test("rain task preserves rejected envelopes, CRC errors, duplicate sequence and unassigned gaps",async t=>{
+  const f=await fixture(t), {db,get,now}=f, send=reports(f);
+  await send(65530);
+  const timestamp=Math.floor(now()/1000);
+  await assert.rejects(send(65530,{seq:1,timestamp},2000));
+  assert.equal(db.prepare("SELECT parse_status FROM telemetry_raw WHERE id=2").pluck().get(),"duplicate");
+  await assert.rejects(send(42,{seq:1}));
+  assert.equal(db.prepare("SELECT parse_status FROM telemetry_raw WHERE id=3").pluck().get(),"conflict");
+  for (const bad of [{imei:"bad"},{hex:"010302000a3844"},{timestamp},{seq:0}])
+    await assert.rejects(send(42,bad));
+  await send(2);
+  assert.match((await get(stats)).json().latest.reason,/溢出/);
+  await send(12,{},900000);
+  const data=(await get(stats)).json();
+  assert.equal(data.count,3);
+  assert.equal(data.totals.range.mm,1);
+  assert.match(data.latest.reason,/中断/);
+  assert.equal(db.prepare("SELECT count(*) FROM telemetry_raw").pluck().get(),9);
+});
+
+test("a positive interval over local midnight stays in the range but not either month",async t=>{
+  const f=await fixture(t,Date.parse("2026-01-31T15:57:52Z")), send=reports(f);
+  await send(10,{},0);
+  await send(14);
+  for (const hour of ["2026-01-31T23","2026-02-01T00"]) {
+    const {totals}= (await f.get(stats+"?hour="+hour)).json();
+    assert.equal(totals.range.mm,0.4);
+    for (const unit of ["hour","day","month"]) {
+      assert.equal(totals[unit].mm,null);
+      assert.equal(totals[unit].excluded,1);
+    }
+  }
 });

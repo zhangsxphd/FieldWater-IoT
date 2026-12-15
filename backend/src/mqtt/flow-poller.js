@@ -1,4 +1,5 @@
 import { rainRequest, rainParser, readRain } from "../modules/protocols/rain-gauge/index.js";
+import { captureRain } from "./rain-report.js";
 import { receiveHealth } from "./dtu.js";
 import { fail } from "../validation.js";
 import { ingest } from "../ingest.js";
@@ -16,7 +17,7 @@ const eligible = `SELECT e.gateway_id,e.sensor_id,p.id AS profile_id
   AND (SELECT COUNT(*) FROM sensors WHERE gateway_id=g.id)=1`;
 
 // Raw Modbus replies don't carry a register address. Allow one outstanding
-// request per IMEI, discard stale/ambiguous cycles, never assert field quality.
+// request per IMEI, discard stale/ambiguous cycles, keep untimed RTU readings for commissioning only.
 export function createFlowPoller(db, publish, now = Date.now) {
   return createMeterPoller(db, publish, now, false);
 }
@@ -153,10 +154,13 @@ function createMeterPoller(db, publish, now, rain) {
     }
     if (rain) {
       const result = db.transaction(() => {
+        const timed = packet.payload.subarray(0,5).toString() === "FWR1:";
         const saved = ingest(db, {
           gatewayId: id, sensorId: entry.sensor_id, rawPayload: packet.payload, receivedAt: at,
           transport: "mqtt", source: "mqtt", communicationVerified: true, profileId: job.profile_id,
-          parse: frame => readRain(frame, job.request, getProfile(db, job.profile_id)),
+          ...(timed ? captureRain(db, id, time, job, period) : {
+            parse: frame => readRain(frame, job.request, getProfile(db, job.profile_id)),
+          }),
         });
         db.prepare(`UPDATE telemetry_raw SET mqtt_topic=?,mqtt_qos=1,mqtt_retained=0,
           rain_request=? WHERE id=?`).run(packet.topic, job.request, saved.rawId);

@@ -237,7 +237,7 @@ export default function DataWorkspace({ mode }) {
                     )}
                     {selected?.type === "rainfall" && (
                       <p className="notice">
-                        雨量周期未核实，仅显示仪表示值。
+                        这里显示仪表读数。带时间的雨量计总组读数可在<Link to={"/devices/"+encodeURIComponent(sensor)}>仪器详情</Link>查看降雨增量和电压。
                       </p>
                     )}
                   </Panel>

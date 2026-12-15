@@ -14,3 +14,6 @@
   .dtu-body .filters select { max-width:100%; }
   .panel-head:has(+ .dtu-body) { flex-wrap:wrap; }
 }
+.dtu-grid small { display:block; color:#587265; margin-top:4px; }
+.dtu-body .filters input { max-width:100%; min-width:0; }
+.dtu-body .dtu-danger a, .live-id .dtu-danger a { color:#923115; text-decoration:underline; }

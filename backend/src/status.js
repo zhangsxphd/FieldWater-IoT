@@ -134,7 +134,7 @@ export function sensors(db, now = Date.now(), { readings = false, gatewayRows = 
     if (metrics.some((m) => m.data_status === "invalid_data") ||
       (attempt && (attempt.parse_status !== "parsed" || ["invalid", "future"].includes(attempt.time_quality)))) dataStatus = "invalid_data";
     return { ...row, gateway_name: gateway.name, gateway_status: gateway.status,
-      ...(readings && rain && { rain: { interval_minutes: interval } }),
+      ...(readings && rain && { rain: { interval_minutes: interval, health: health(db,row.gateway_id,now) } }),
       ...(readings && flow && { flow: { interval_minutes: gateway.flow_interval, health: health(db,row.gateway_id,now) } }),
       data_status: dataStatus, metrics, profile_id: profile?.id ?? null,
       last_valid_at: latest ? latest.measured_at || latest.received_at : null,

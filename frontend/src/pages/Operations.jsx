@@ -94,7 +94,7 @@ export function Alarms() {
         </form>
         <details className="more-info">
           <summary>告警规则</summary>
-          <p>按网关超时、仪器时效与解析结果触发。无接收记录或未配置超时时不判离线。测量阈值告警未启用。</p>
+          <p>按网关超时、仪器时效与解析结果触发。无接收记录或未配置超时时不判离线。电压低于所设阈值时开启预警，须收到同通道的新恢复读数才解除。</p>
         </details>
       </Panel>
       {message && (

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { recordAudit } from "../audit.js";
 import { fail } from "../validation.js";
 import { wgs84ToGcj02 } from "../coordinates.js";
+import { rainParser } from "../modules/protocols/rain-gauge/index.js";
+import { rainfall } from "../rainfall.js";
 import { flowParser } from "../modules/protocols/flow.js";
 
 const prefix = "FW1:";
@@ -96,45 +98,33 @@ export function receiveHealth(db,packet,id,binding,time) {
   return true;
 }
 
-function member(db,sid) {
+function member(db,sid,allowRain=true) {
   const row=db.prepare(`SELECT e.gateway_id FROM mqtt_enrollments e JOIN gateways g ON g.id=e.gateway_id
     JOIN sensors s ON s.id=e.sensor_id AND s.gateway_id=g.id JOIN protocol_profiles p
       ON p.id=(SELECT MAX(id) FROM protocol_profiles WHERE sensor_id=s.id)
-    WHERE s.id=? AND e.group_code='flow' AND e.state IN ('issued','existing') AND g.transport='MQTT'
-      AND s.type='electromagnetic_flow' AND p.version='flow-01' AND p.parser_version=?
-      AND (SELECT COUNT(*) FROM sensors WHERE gateway_id=g.id)=1`).get(sid,flowParser);
-  if (!row || !/^\d{15}$/.test(row.gateway_id)) fail("仪器未接入单表流量计总组",409);
+    WHERE s.id=? AND e.state IN ('issued','existing') AND g.transport='MQTT'
+      AND ((e.group_code='flow' AND s.type='electromagnetic_flow' AND p.version='flow-01' AND p.parser_version=?)
+        OR (?=1 AND e.group_code='rain' AND s.type='rainfall' AND p.version='rain-01' AND p.parser_version=?))
+      AND (SELECT COUNT(*) FROM sensors WHERE gateway_id=g.id)=1`).get(sid,flowParser,Number(allowRain),rainParser);
+  if (!row || !/^\d{15}$/.test(row.gateway_id)) fail("仪器未接入对应单表总组",409);
   return row.gateway_id;
 }
 export function health(db,gid,now) {
   const report=latest(db,gid);
-  const fresh=Boolean(report && now-Date.parse(report.received_at)<90000 &&
-    Math.abs(now-Date.parse(report.observed_at))<100000);
+  const windowMs=report?.version==="FWR1" ? Math.max(90000,report.interval_minutes*60000+60000) : 90000;
+  const fresh=Boolean(report && now-Date.parse(report.received_at)<windowMs &&
+    Math.abs(now-Date.parse(report.observed_at))<windowMs+10000);
   const threshold=db.prepare("SELECT channel,minimum_mv FROM dtu_thresholds WHERE gateway_id=?").get(gid);
   const map=report?.longitude ? wgs84ToGcj02(report.longitude,report.latitude) : null;
-  return {report, fresh, threshold, map};
+  const low = report?.version==="FWR1" && Boolean(db.prepare(
+    "SELECT 1 FROM alarms WHERE gateway_id=? AND kind='low_voltage' AND resolved_at IS NULL").get(gid));
+  return {report, fresh, threshold, map, ...(report?.version==="FWR1" && { low })};
 }
 
-export function registerManagement(app,db,origin,now) {
-  app.get("/api/mqtt/groups/flow/task",async (req,reply)=>{
-    const file=new URL("../../../hardware/yinerda/fieldwater-flow-management.lua",import.meta.url);
-    return reply.type("text/plain; charset=utf-8").header("Cache-Control","no-store")
-      .header("Content-Disposition",'attachment; filename="fieldwater-flow-management.lua"')
-      .send(readFileSync(file,"utf8"));
-  });
-  const route="/api/instruments/:id/dtu";
-  const check=req=>{
-    if (req.headers.origin!==origin) fail("请在本站登录后操作",403);
-    return member(db,req.params.id);
-  };
-  app.get(route,async(req,reply)=>{
-    reply.header("Cache-Control","no-store");
-    const gid=member(db,req.params.id);
-    const commands=db.prepare("SELECT * FROM dtu_commands WHERE gateway_id=? ORDER BY sent_at DESC,rowid DESC LIMIT 5").all(gid);
-    return {...health(db,gid,now()),commands,connected:app.mqtt?.status==="subscribed"};
-  });
-  app.post(route+"/threshold",async req=>{
-    const gid=check(req), b=req.body;
+export function saveThreshold(db,gid,b) {
+    const rain=db.prepare("SELECT 1 FROM mqtt_enrollments WHERE gateway_id=? AND group_code='rain'").get(gid);
+    if (rain && (b?.channel!=="module_mv" || (b.minimum_mv!==null && (b.minimum_mv<3000 || b.minimum_mv>4200))))
+      fail("雨量计直供电池仅支持 VBATT，预警范围 3.00 至 4.20 V");
     if (!b || !channels.includes(b.channel) || Object.keys(b).some(k=>!["channel","minimum_mv"].includes(k)) ||
         !(b.minimum_mv===null || (positive(b.minimum_mv) && b.minimum_mv<=
           (b.channel==="module_mv"?6000:36000)))) fail("请检查电压来源和告警阈值");
@@ -148,9 +138,43 @@ export function registerManagement(app,db,origin,now) {
       recordAudit(db,{action:"update",entityType:"dtu_threshold",entityId:gid,before,after:b,source:"DTU settings",actor:"field_admin"});
       return {saved:true};
     }).immediate();
+}
+
+export function registerManagement(app,db,origin,now) {
+  app.get("/api/mqtt/groups/flow/task",async (req,reply)=>{
+    const file=new URL("../../../hardware/yinerda/fieldwater-flow-management.lua",import.meta.url);
+    return reply.type("text/plain; charset=utf-8").header("Cache-Control","no-store")
+      .header("Content-Disposition",'attachment; filename="fieldwater-flow-management.lua"')
+      .send(readFileSync(file,"utf8"));
+  });
+  app.get("/api/mqtt/groups/rain/task",async (req,reply)=>{
+    const file=new URL("../../../hardware/yinerda/fieldwater-rain.lua",import.meta.url);
+    return reply.type("text/plain; charset=utf-8").header("Cache-Control","no-store")
+      .header("Content-Disposition",'attachment; filename="fieldwater-rain.lua"')
+      .send(readFileSync(file,"utf8"));
+  });
+  app.get("/api/instruments/:id/rainfall",async(req,reply)=>{
+    reply.header("Cache-Control","no-store");
+    const gid=member(db,req.params.id);
+    return rainfall(db,req.params.id,gid,req.query,now());
+  });
+  const route="/api/instruments/:id/dtu";
+  const check=(req,allowRain=true)=>{
+    if (req.headers.origin!==origin) fail("请在本站登录后操作",403);
+    return member(db,req.params.id,allowRain);
+  };
+  app.get(route,async(req,reply)=>{
+    reply.header("Cache-Control","no-store");
+    const gid=member(db,req.params.id);
+    const commands=db.prepare("SELECT * FROM dtu_commands WHERE gateway_id=? ORDER BY sent_at DESC,rowid DESC LIMIT 5").all(gid);
+    return {...health(db,gid,now()),commands,connected:app.mqtt?.status==="subscribed"};
+  });
+  app.post(route+"/threshold",async req=>{
+    const gid=check(req), b=req.body;
+    return saveThreshold(db,gid,b);
   });
   app.post(route+"/command",async(req,reply)=>{
-    const gid=check(req), b=req.body, time=now(), at=stamp(time);
+    const gid=check(req,false), b=req.body, time=now(), at=stamp(time);
     if (!["refresh","restart","interval"].includes(b?.action) || b.confirm!==req.params.id ||
       Object.keys(b).some(k=>!["action","confirm","minutes","boot"].includes(k)) ||
       (b.action==="interval" ? !Number.isInteger(b.minutes) || (b.minutes!==0 && (b.minutes<60 || b.minutes>65535)) :
