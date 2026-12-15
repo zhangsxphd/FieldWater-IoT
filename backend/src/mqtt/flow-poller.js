@@ -141,7 +141,7 @@ function createMeterPoller(db, publish, now, rain) {
     const time = now(), at = new Date(time).toISOString();
     const job = pending.get(id);
     const binding = current.get(...params, id);
-    if (!rain && receiveHealth(db,packet,id,binding,time)) return true;
+    if (receiveHealth(db,packet,id,binding,time,rain ? "rain" : "flow")) return true;
     const valid = (job?.onDemand || settings.get().enabled) && binding && job && job.profile_id === binding.profile_id &&
       job.sensor_id === entry.sensor_id && !job.resumeAt && time < job.deadline &&
       !packet.dup && !packet.retain && packet.qos === 1;
@@ -154,7 +154,7 @@ function createMeterPoller(db, publish, now, rain) {
     }
     if (rain) {
       const result = db.transaction(() => {
-        const timed = packet.payload.subarray(0,5).toString() === "FWR1:";
+        const timed = ["FWR1:","FWR2:"].includes(packet.payload.subarray(0,5).toString());
         const saved = ingest(db, {
           gatewayId: id, sensorId: entry.sensor_id, rawPayload: packet.payload, receivedAt: at,
           transport: "mqtt", source: "mqtt", communicationVerified: true, profileId: job.profile_id,
@@ -218,5 +218,5 @@ function createMeterPoller(db, publish, now, rain) {
         !current.get(...params,id)) return false;
     return publish("fieldwater/v1/gateways/"+id+"/down",bytes);
   }
-  return { tick, receive, disconnect, readNow, ...(!rain && { manage }) };
+  return { tick, receive, disconnect, readNow, ...(rain ? { sendManagement: manage } : { manage }) };
 }

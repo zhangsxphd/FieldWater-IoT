@@ -455,13 +455,31 @@ async function run() {
       clock+=seq===1 ? 2000 : 300000;
       rainPoll.tick(true);
       const request=rainPoll.readNow(rainId);
-      rainPoll.receive({topic:rainTopic+"up",qos:1,retain:false,payload:Buffer.from("FWR1:"+JSON.stringify({
-        imei:rainImei,boot,seq,timestamp:Math.floor(clock/1000),hex:seq===1?"0103020000b844":"010302000a3843",module_mv:3440,
+      rainPoll.receive({topic:rainTopic+"up",qos:1,retain:false,payload:Buffer.from("FWR2:"+JSON.stringify({
+        version:"fw-rain-2",csq:21,uptime_ms:300000,firmware:"TEST",longitude:118,latitude:32,reboot_capable:true,
+        sample:seq,imei:rainImei,boot,seq,timestamp:Math.floor(clock/1000),hex:seq===1?"0103020000b844":"010302000a3843",module_mv:3440,
       }))});
       await request;
     }
     await page.reload();
     await page.getByText(/电池低压，请检查供电/).waitFor();
+    await page.getByText("21 / 31").waitFor();
+    await page.getByRole("link",{name:/在高德地图查看/}).waitFor();
+    await page.getByText("重启与自动重启设置").click();
+    await button("立即重启").click();
+    await page.getByText(/会先保存一条新雨量读数/).waitFor();
+    await page.locator(".flow-confirm").getByRole("button",{name:"取消"}).click();
+    await page.getByLabel("自动重启间隔（分钟，0 关闭）").fill("180");
+    await button("设置自动重启").click();
+    await button("确认保存计划").click();
+    await page.getByText(/下次计划/).waitFor();
+    assert.equal(db.prepare("SELECT count(*) FROM dtu_commands WHERE gateway_id=?").pluck().get(rainImei),0);
+    await button("关闭服务器重启计划").click();
+    await button("确认保存计划").click();
+    await button("关闭服务器重启计划").waitFor({state:"hidden"});
+    assert.equal(count("rain_restart_plans"),0);
+    await page.locator(".dtu-grid").first().scrollIntoViewIfNeeded();
+    await shot("rain-management");
     await page.getByText("增量 1.0 mm").waitFor();
     await page.getByText(/选择日期、小时或指定时段/).click();
     await button("计算降雨量").click();
@@ -469,7 +487,7 @@ async function run() {
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
     await page.getByText("低于 3.500 V 预警").scrollIntoViewIfNeeded();
     await shot("rain-voltage");
-    await page.locator(".dtu-grid").scrollIntoViewIfNeeded();
+    await page.locator(".dtu-grid").last().scrollIntoViewIfNeeded();
     await shot("rain-amounts");
     await page.getByRole("link",{name:"查看雨量计总组 →"}).click();
     await button("获取雨量计组密码").waitFor();

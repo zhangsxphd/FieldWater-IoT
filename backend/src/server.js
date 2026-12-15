@@ -4,6 +4,7 @@ import { openDatabase } from "./db.js";
 import { enrollGateway, revokeGateway } from "./mqtt/enroll.js";
 import { startSubscriber } from "./mqtt/subscriber.js";
 import { buildApp } from "./app.js";
+import { runRainPlans } from "./mqtt/dtu.js";
 import { evaluateAlarms } from "./alarms.js";
 
 const publicOrigin = process.env.FIELDWATER_PUBLIC_ORIGIN;
@@ -31,6 +32,7 @@ if (process.env.FIELDWATER_MQTT_PASSWORD_FILE) {
   app.dtuSend = subscriber.dtuSend;
 }
 const alarmTimer = setInterval(() => {
+  if (subscriber) runRainPlans(app,db).catch(error=>app.log.error(error,"Rain restart scheduler failed"));
   try { evaluateAlarms(db); } catch (error) { app.log.error(error, "Local alarm evaluation failed"); }
 }, 30000);
 alarmTimer.unref();

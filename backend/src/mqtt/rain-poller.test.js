@@ -1,3 +1,4 @@
+import { runRainPlans } from "./dtu.js";
 import { evaluateAlarms, acknowledgeAlarm } from "../alarms.js";
 import { crc16 } from "../modules/protocols/rain-gauge/index.js";
 import { createExperiment, createPlot, createInstallation } from "../research.js";
@@ -48,7 +49,7 @@ async function fixture(t, startTime=Date.UTC(2026,0,1)) {
   assert.equal(result.statusCode,201);
   assert.deepEqual(result.json().mqtt, { group:"rain", state:"issued" });
   tick(0); tick(8000);
-  return { first, db, poll, tick, reply, sent, now, post, get, issued, rainKey, flowKey };
+  return { first, db, app, poll, tick, reply, sent, now, post, get, issued, rainKey, flowKey };
 }
 
 test("rain-only password, exact authorization, manual read and no secret in storage", async t => {
@@ -165,7 +166,7 @@ function reports({poll,tick,reply,now}) {
 test("rain battery alarms require new VBATT evidence and never change the schedule or enable DTU commands",async t=>{
   const f=await fixture(t), {db,post,get,now}=f, send=reports(f);
   assert.match((await get(root+"/task")).body,/PerGetVbattV/);
-  assert.equal((await post(base+"/dtu/command",{action:"restart"})).statusCode,409);
+  assert.equal((await post(base+"/dtu/command",{action:"restart",confirm:rain.id,boot:1})).statusCode,409);
   assert.equal((await post(threshold,{minimum_mv:3500,channel:"adc2"})).statusCode,400);
   assert.equal((await post(threshold,{minimum_mv:3500,channel:"module_mv"})).statusCode,200);
   await send(18,{module_mv:3468});
@@ -250,4 +251,122 @@ test("a positive interval over local midnight stays in the range but not either 
       assert.equal(totals[unit].excluded,1);
     }
   }
+});
+
+async function managedMeter(t) {
+  const f=await fixture(t);
+  const {app,poll,now,reply,post}=f;
+  const boot=now()/1000;
+  let seq=0,sample=0;
+  const sent=[];
+  app.mqtt={status:"subscribed"};
+  app.dtuSend=(id,bytes,kind)=>{
+    assert.equal(id,rain.imei);
+    assert.equal(kind,"rain");
+    assert.ok(bytes.toString().startsWith("FW1:"));
+    sent.push(JSON.parse(bytes.subarray(4)));
+    return poll.sendManagement(id,bytes);
+  };
+  const frame=(isSample=false,extra={})=>{
+    const d={version:"fw-rain-2",imei:rain.imei,boot,seq:++seq,timestamp:Math.floor(now()/1000),
+      uptime_ms:1000,firmware:"YED_DTU4_2.0.6",csq:20,longitude:118,latitude:32,module_mv:3800,
+      reboot_capable:true,...(isSample && {hex:vector,sample:++sample}),...extra};
+    reply(vector,{payload:Buffer.from((isSample?"FWR2:":"FW1:")+JSON.stringify(d))});
+  };
+  const command=(action,extra={})=>post(base+"/dtu/command",{confirm:rain.id,boot,action,...extra});
+  frame();
+  return {...f,actions:sent,boot,frame,command};
+}
+
+test("rain management refresh and standalone status never satisfy an in-flight poll or introduce rain gaps",async t=>{
+  const {frame,command,tick,actions,get,poll,db}=await managedMeter(t);
+  const res=await command("refresh");
+  assert.equal(res.statusCode,202);
+  assert.equal(actions.length,1);
+  tick(1000);
+  const pending=poll.readNow(rain.id);
+  frame(false,{reply:res.json().id,result:"ok"});
+  assert.equal(db.prepare("SELECT count(*) FROM telemetry_measurements").pluck().get(),0);
+  frame(true);
+  await pending;
+  tick(2000);
+  frame(false,{version:"fw-dtu-1"});
+  frame();
+  const next=poll.readNow(rain.id);
+  frame(true);
+  await next;
+  const info=(await get(base+"/dtu")).json();
+  assert.ok(info.map && info.report.csq===20 && info.report.uptime_ms===1000);
+  assert.equal(info.commands[0].state,"confirmed");
+  assert.equal((await get(stats)).json().latest.reason,null);
+  assert.equal(db.prepare("SELECT count(*) FROM telemetry_raw WHERE parse_status='rejected'").pluck().get(),1);
+});
+
+test("rain restart first commits a new timed reading, blocks concurrent commands and requires verified boot evidence",async t=>{
+  const {frame,command,tick,first,actions,db,boot,now,get}=await managedMeter(t);
+  const pending=command("restart").then(r=>r);
+  await first.promise;
+  assert.equal(actions.length,0);
+  assert.equal((await command("restart")).statusCode,409);
+  tick(1000);
+  frame(true);
+  const result=await pending;
+  assert.equal(result.statusCode,202);
+  const cmd=actions[0];
+  assert.equal(cmd.snapshot,2);
+  assert.equal(result.json().snapshot_raw_id,2);
+  assert.equal(db.prepare("SELECT value FROM telemetry_measurements WHERE raw_id=2").pluck().get(),1);
+  frame(false,{reply:cmd.id,result:"accepted"});
+  const state=async()=> (await get(base+"/dtu")).json().commands[0];
+  assert.equal((await state()).state,"accepted");
+  tick(10000);
+  frame(false,{completed:cmd.id,boot,uptime_ms:1000});
+  assert.equal((await state()).state,"accepted");
+  frame(false,{completed:cmd.id,boot:now()/1000,uptime_ms:1000,seq:1});
+  assert.equal((await state()).state,"confirmed");
+  assert.equal((await state()).snapshot_raw_id,2);
+});
+
+test("timeouts, bad CRC, legacy replies, boot change or stale evidence prevent a rain restart",async t=>{
+  for (const fault of ["timeout","legacy","crc","boot","cached"]) {
+    const {frame,command,tick,first,actions,reply,now,app,db}=await managedMeter(t);
+    if (fault==="cached") app.readRainNow=async()=>({raw_id:1});
+    const pending=command("restart").then(r=>r);
+    if (fault!=="cached") {
+      await first.promise;
+      tick(2000);
+      if (fault==="timeout") tick(8000);
+      if (fault==="legacy") reply();
+      if (fault==="crc") frame(true,{hex:"010302000a3844"});
+      if (fault==="boot") frame(true,{boot:now()/1000});
+    }
+    assert.equal((await pending).statusCode,409,fault);
+    assert.equal(actions.length,0);
+    assert.equal(db.prepare("SELECT count(*) FROM dtu_commands").pluck().get(),0);
+  }
+});
+
+test("server rain plans save without reboot, checkpoint each occurrence and skip missed or cancelled attempts",async t=>{
+  const {frame,command,tick,first,actions,db,app,now,get}=await managedMeter(t);
+  assert.equal((await command("interval",{minutes:60})).statusCode,200);
+  assert.equal(actions.length,0);
+  tick(3600000);
+  await runRainPlans(app,db,now);
+  assert.match((await get(base+"/dtu")).json().plan.outcome,/跳过/);
+  tick(3600000);
+  frame();
+  const pending=runRainPlans(app,db,now);
+  await first.promise;
+  await runRainPlans(app,db,now);
+  frame(true);
+  await pending;
+  assert.equal(actions.length,1);
+  assert.equal(db.prepare("SELECT automatic FROM dtu_commands").pluck().get(),1);
+  tick(3600000); frame();
+  const running=runRainPlans(app,db,now);
+  assert.equal((await command("interval",{minutes:0})).statusCode,200);
+  frame(true);
+  await running;
+  assert.equal(actions.length,1);
+  assert.equal((await get(base+"/dtu")).json().plan,undefined);
 });

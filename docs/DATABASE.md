@@ -180,3 +180,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 ### 迁移 16 · 雨量计总组
 
 在同一事务内保留原有开户映射并扩展 `mqtt_enrollments.group_code`，新增 `rain` 类型。原流量计撤销视图仍只允许未使用的流量计。独立的 `rain_group_settings` 初始暂停、间隔 1 分钟。仪器编号可包含汉字，网关及 MQTT 主题规则不变。匹配请求记录在 `telemetry_raw.rain_request`，档案及质量规则见[雨量计透传](MQTT_PROTOCOL.md#雨量计透传)。
+
+### 迁移 17 · DTU 重启与雨量记录
+
+`dtu_commands.snapshot_raw_id` 保留重启前已提交的累计雨量原文，`raw_id` 保留管理回执，`automatic` 标识计划执行。旧命令与报文保持原样。`rain_restart_plans` 按单台网关和对应仪器保存服务器计划、下次到期时间、上次尝试和结果，默认无计划。任务间的采集序号与设备管理序号独立，详见[雨量任务](MQTT_PROTOCOL.md#雨量计专用任务-fwr2)。

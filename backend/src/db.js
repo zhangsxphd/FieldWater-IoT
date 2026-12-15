@@ -188,6 +188,16 @@ const migrations = [
     INSERT INTO rain_group_settings VALUES (1,0,1);
     ALTER TABLE telemetry_raw ADD COLUMN rain_request TEXT;
   `),
+  (db) => db.exec(`
+    ALTER TABLE dtu_commands ADD COLUMN snapshot_raw_id INTEGER REFERENCES telemetry_raw(id);
+    ALTER TABLE dtu_commands ADD COLUMN automatic INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE rain_restart_plans (
+      gateway_id TEXT PRIMARY KEY REFERENCES gateways(id),
+      sensor_id TEXT NOT NULL REFERENCES sensors(id),
+      minutes INTEGER NOT NULL CHECK(minutes BETWEEN 60 AND 65535),
+      due_at TEXT NOT NULL, last_attempt TEXT, outcome TEXT
+    );
+  `),
 ];
 
 export function openDatabase(file) {

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { connect } from "mqtt";
 import { createFlowPoller, createRainPoller } from "./flow-poller.js";
 import { evaluateAlarms } from "../alarms.js";
-import { expireCommands } from "./dtu.js";
+import { expireCommands, receiveHealth, waterMember } from "./dtu.js";
 import { receivePacket } from "./receive.js";
 
 export const topics = ["telemetry", "up", "status"].map(suffix => "fieldwater/v1/gateways/+/" + suffix);
@@ -61,8 +61,11 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
   client.handleMessage = (packet, done) => {
     try {
       if (!flow.receive(packet)) {
-        if (!rain.receive(packet)) receivePacket(db, packet);
-        else if (packet.payload.subarray(0,5).toString()==="FWR1:") {
+        if (!rain.receive(packet)) {
+          const id=/^fieldwater\/v1\/gateways\/(\d{15})\/up$/.exec(packet.topic)?.[1];
+          if (!id || packet.payload.subarray(0,4).toString()!=="FW1:" ||
+              !receiveHealth(db,packet,id,waterMember(db,id),Date.now(),"water")) receivePacket(db,packet);
+        } else if (["FWR1","FWR2","FW1:"].includes(packet.payload.subarray(0,4).toString())) {
           try { evaluateAlarms(db); }
           catch (error) { log.error({ code:error.code }, "Rain alarm evaluation failed"); }
         }
@@ -76,6 +79,10 @@ export function startSubscriber(db, { passwordFile, caFile, port = 1885 }, log) 
     }
     done();
   };
-  return { state, readFlowNow: flow.readNow, readRainNow: rain.readNow, dtuSend:flow.manage,
+  return { state, readFlowNow: flow.readNow, readRainNow: rain.readNow, dtuSend:(gid,data,kind)=>{
+      if (kind==="rain") return rain.sendManagement(gid,data);
+      if (kind==="water") return !!waterMember(db,gid) && publish("fieldwater/v1/gateways/"+gid+"/down",data);
+      return kind==="flow" && flow.manage(gid,data);
+    },
     close: () => { clearInterval(expiry); clearInterval(timer); flow.disconnect(); rain.disconnect(); return client.endAsync(true); } };
 }

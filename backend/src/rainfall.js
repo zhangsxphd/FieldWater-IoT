@@ -16,7 +16,7 @@ function add(bucket, ticks, gap) {
 
 // Integer tenths avoid accumulating floating point errors. A falling counter
 // cannot distinguish a reset from wraparound. Never infer a modulus correction.
-function compare(a,b) {
+export function compareRain(a,b) {
   if (!a) return { ticks:null, reason:"首条基线" };
   const minutes=(Date.parse(b.at)-Date.parse(a.at))/60000;
   const delta=Math.round(b.value*10)-Math.round(a.value*10);
@@ -45,7 +45,7 @@ export function rainfall(db,sid,gid,query,now) {
   const experiments=new Map();
   for (const i of installs) experiments.set(i.experiment_id,{id:i.experiment_id,name:i.experiment_name,...sum()});
   const buckets={hour:sum(),day:sum(),month:sum(),range:sum()};
-  const rows=db.prepare(`SELECT m.raw_id,m.measured_at AS at,m.value,r.profile_id AS profile,d.boot,d.seq,
+  const rows=db.prepare(`SELECT m.raw_id,m.measured_at AS at,m.value,r.profile_id AS profile,d.boot,COALESCE(json_extract(d.data,'$.sample'),d.seq) AS seq,
       json_extract(d.data,'$.interval_minutes') AS period, json_extract(d.data,'$.module_mv') AS mv
     FROM telemetry_measurements m JOIN telemetry_raw r ON r.id=m.raw_id
     JOIN dtu_reports d ON d.raw_id=m.raw_id AND d.gateway_id=r.gateway_id AND d.observed_at=m.measured_at
@@ -56,7 +56,7 @@ export function rainfall(db,sid,gid,query,now) {
   let b, first, latest, count=0, cursor=installs.length-1;
   const items=[], limit=12;
   function process(a) {
-    const {ticks,reason,gap}=compare(a,b);
+    const {ticks,reason,gap}=compareRain(a,b);
     const item={raw_id:b.raw_id,at:b.at,from:a?.at,previous_id:a?.raw_id,total:b.value,
       mm:ticks==null ? null : ticks/10,reason,mv:b.mv};
     latest ??= item;

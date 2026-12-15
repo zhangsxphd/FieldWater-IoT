@@ -2,7 +2,7 @@
 from pathlib import Path
 from lupa import LuaRuntime
 
-src = (Path(__file__).resolve().parents[1] / "hardware/yinerda/fieldwater-rain.lua").read_text()
+src = (Path(__file__).resolve().parents[1] / "hardware/yinerda/fieldwater-rain-v1.lua").read_text()
 lua = LuaRuntime()
 lua.execute(r"""
   now,queue,out,voltage = 1800000000, {}, {}, 3611

@@ -48,7 +48,8 @@ export function evaluateAlarms(db, now = Date.now()) {
       const gateway=gatewayMap.get(limit.gateway_id);
       if (value<limit.minimum_mv) desired.push({
         condition_key:"low_voltage:"+limit.gateway_id, kind:"low_voltage",
-        gateway_id:limit.gateway_id, sensor_id:gateway.flow_sensor ?? gateway.rain_sensor,
+        gateway_id:limit.gateway_id, sensor_id:gateway.flow_sensor ?? gateway.rain_sensor ??
+          db.prepare("SELECT sensor_id FROM mqtt_enrollments WHERE gateway_id=?").pluck().get(limit.gateway_id) ?? null,
         raw_id:report.raw_id, event_id:null, observed_at:report.observed_at,
         measurement_code:limit.channel,unit:"V",
         message:(gateway.rain_sensor ? gateway.rain_sensor+" 电池低电压" : "低电压")+" · "+(value/1000)+" V，低于设定值 "+(limit.minimum_mv/1000)+" V"+

@@ -1,5 +1,6 @@
 import { ScopeLink as Link } from "../layouts/Scope.jsx";
 import { MqttAccount } from "../components/AddInstrument.jsx";
+import DtuManagement from "../components/DtuManagement.jsx";
 import RainPanel from "../components/RainPanel.jsx";
 import FlowConnection from "../components/FlowConnection.jsx";
 import { PlateManager } from "./Nameplates.jsx";
@@ -75,6 +76,7 @@ export default function DeviceDetail() {
               </div>
             </Panel>
             {d.type === "electromagnetic_flow" && <FlowConnection sensor={d} reload={data.reload} />}
+            {(d.rain || d.water_management) && <DtuManagement key={"dtu:"+d.id} sensor={d}/>}
             {d.rain && <RainPanel key={d.id} sensor={d} reload={data.reload}/>}
             {d.mqtt_group === "rain" && <Panel title="雨量计总组">
               <MqttAccount key={d.id} id={d.id} state={d.mqtt_setup} group="rain" />

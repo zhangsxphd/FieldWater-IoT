@@ -120,7 +120,7 @@ export default function LiveReadings({ rows, reload, stale = false }) {
             <span className={"metric-icon " + row.type}><Icon size={20} /></span>
             <div><Link to={"/devices/" + encodeURIComponent(row.id)}>{instrument(row)}</Link>
               <small>{row.flow || row.rain ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
-              {row.rain?.health && <small><RainVoltage rain={row.rain}/></small>}
+              {row.rain?.health && <small><RainVoltage rain={row.rain}/>{row.rain.health.report?.csq!=null && " · CSQ "+row.rain.health.report.csq}</small>}
               {row.flow?.health?.report && <small>{row.flow.health.fresh ? "" : "上次状态 · "}
                 模块 {row.flow.health.report.module_mv!=null ? row.flow.health.report.module_mv/1000+" V" : "—"} · CSQ {row.flow.health.report.csq ?? "—"}</small>}
               <div className="live-state"><Status value={row.gateway_status} />

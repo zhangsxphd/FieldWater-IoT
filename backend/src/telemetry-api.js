@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { waterMember } from "./mqtt/dtu.js";
 import { sensors, gateways } from './status.js';
 import { history, statistics, rawRecords, events } from './queries.js';
 import { createProfile, listProfiles } from './profiles.js';
@@ -37,6 +38,7 @@ export function registerTelemetryRoutes(app, db, { mode = 'live', now = Date.now
     const sensor = sensors(db, now(), { readings: true }).find(s => s.id === sid);
     if (!sensor) fail('仪器不存在', 404);
     return { ...sensor,
+      ...(sensor.type==="water_level" && waterMember(db,gid) && { water_management:true }),
       plate_key: plateKey(db, sensor),
       plate: db.prepare("SELECT * FROM nameplates WHERE sensor_id=?").get(sensor.id) || null,
       gateway: gateways(db, now()).find(g => g.id === sensor.gateway_id),
