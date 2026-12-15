@@ -1,8 +1,9 @@
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
 import FlowGroup from "../components/FlowGroup.jsx";
 import React, { useContext, useState } from "react";
 import MqttStatus from "../components/MqttStatus.jsx";
 import { DemoRainExercise } from "../components/DemoWorkspace.jsx";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   useData,
   State,
@@ -23,6 +24,7 @@ const alarmKinds = {
   sensor_invalid: "仪器数据异常",
 };
 export function Alarms() {
+  const { filters } = useScope();
   const demo = useContext(RuntimeMode) === "demo";
   const [params, setParams] = useSearchParams(),
     data = useData("/alarms?" + params.toString());
@@ -52,6 +54,7 @@ export function Alarms() {
   }
   return (
     <>
+      {!!Object.keys(filters).length && <p className="scope-text">按当前安装的仪器筛选告警，包含其共用网关的通信告警。</p>}
       {demo && (!params.has("sensor_id") || params.get("sensor_id") === "demo-rain") &&
         <DemoRainExercise onSample={data.reload} />}
       <Panel title="告警范围" extra={<Refresh onClick={data.reload} />}>
@@ -59,7 +62,7 @@ export function Alarms() {
           className="filters"
           onSubmit={(e) => {
             e.preventDefault();
-            setParams(query(Object.fromEntries(new FormData(e.currentTarget))));
+            setParams(query({ ...filters, ...Object.fromEntries(new FormData(e.currentTarget)) }));
           }}
           key={params.toString()}
         >

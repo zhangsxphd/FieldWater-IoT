@@ -9,7 +9,7 @@
     "demo": "node scripts/demo.mjs",
     "build": "vite build",
     "pretest:e2e": "npm run build",
-    "test:e2e": "node ../tests/ui-workflow.cjs && node ../tests/demo-workflow.cjs && node ../tests/hosted-workflow.cjs && node ../tests/field-map.cjs && node ../tests/field-location.cjs"
+    "test:e2e": "node ../tests/ui-workflow.cjs && node ../tests/demo-workflow.cjs && node ../tests/hosted-workflow.cjs && node ../tests/field-map.cjs && node ../tests/field-location.cjs && node ../tests/scope-workflow.cjs"
   },
   "dependencies": {
     "@vitejs/plugin-react": "^6.0.2",

@@ -1,5 +1,6 @@
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
 import React, { useContext, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import { Activity, CloudRain, Gauge, Waves } from "lucide-react";
 import { Panel, RuntimeMode, Status, fmt, post, query, types } from "../shared.jsx";
 import "./live-readings.css";
@@ -33,7 +34,8 @@ function Reading({ metric, previous }) {
   </div>;
 }
 
-export default function LiveReadings({ rows, reload }) {
+export default function LiveReadings({ rows, reload, stale = false }) {
+  const { filters, search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
   const [params, setParams] = useSearchParams();
   const [request, setRequest] = useState(null);
@@ -50,12 +52,12 @@ export default function LiveReadings({ rows, reload }) {
   const flow = hosted && rows.find(r => r.flow)?.flow;
   const direct = hosted && selected?.flow;
   const busy = request?.busy;
-  const scope = JSON.stringify([sensor, chosen]);
+  const scope = JSON.stringify([search, sensor, chosen]);
   const feedback = request?.scope === scope ? request : null;
   function change(id, key) {
     const [measurement_code, unit] = key ? JSON.parse(key) : [];
     setRequest(null);
-    setParams(query({ sensor_id: id, measurement_code, unit }), { replace: true });
+    setParams(query({ ...filters, sensor_id: id, measurement_code, unit }), { replace: true });
   }
   async function read(event) {
     event.preventDefault();
@@ -73,7 +75,7 @@ export default function LiveReadings({ rows, reload }) {
   const returned = feedback?.result && visible[0]?.metrics.some(m =>
     (!chosen || keyOf(m) === chosen) && (m.preview?.raw_id ?? m.latest_valid_raw_id) === feedback.result.raw_id);
   return <Panel title={<><Activity size={18} /> 仪器读数 <span className="live-count">{visible.length} / {rows.length} 台</span></>}
-    extra={flow && <Link to="/settings?group=flow">{flow.interval_minutes
+    extra={flow && <Link to="/devices?tab=groups&group=flow">{flow.interval_minutes
       ? "流量计每 " + flow.interval_minutes + " 分钟采集" : "设置定时采集"} →</Link>}>
     <form className="filters live-filters" onSubmit={read}>
       <label>仪器
@@ -96,6 +98,7 @@ export default function LiveReadings({ rows, reload }) {
       <button className="primary" disabled={busy || !visible.length}>{busy ? "正在读表…" : direct ? "查询" : "刷新列表"}</button>
       {(sensor || chosen) && <button type="button" disabled={busy} onClick={() => change("", "")}>查看全部</button>}
     </form>
+    {stale && <p className="scope-warning">刷新中断，以下为上次结果。</p>}
     <div className="live-note" role="status">
       {feedback?.error ? <span role="alert" className="error">{feedback.error}。本次没有取得新读数。</span>
         : feedback?.busy ? "正在等仪表回复，已有数值为上次读数。"
@@ -114,12 +117,17 @@ export default function LiveReadings({ rows, reload }) {
               <small>{row.flow ? "IMEI 尾号 " + row.gateway_id.slice(-4) : row.location || types[row.type]}</small>
               {row.flow?.health?.report && <small>{row.flow.health.fresh ? "" : "上次状态 · "}
                 模块 {row.flow.health.report.module_mv!=null ? row.flow.health.report.module_mv/1000+" V" : "—"} · CSQ {row.flow.health.report.csq ?? "—"}</small>}
-              {row.data_status === "invalid_data" && <Status value="invalid_data" />}
+              <div className="live-state"><Status value={row.gateway_status} />
+                <Status value={row.data_status} /></div>
+              {row.data_status === "invalid_data" && row.last_raw_id && <small>
+                <Link to={"/diagnostics?raw_id=" + row.last_raw_id}>检查最近报文 #{row.last_raw_id} →</Link>
+              </small>}
+              {row.installation && <small>{row.installation.experiment_name} · {row.installation.plot_name}</small>}
             </div>
           </div>
           <div className="live-values">
             {row.metrics.filter(matches).map(m =>
-              <Reading key={keyOf(m)} metric={m} previous={feedback?.busy || feedback?.error || row.data_status === "invalid_data"} />)}
+              <Reading key={keyOf(m)} metric={m} previous={stale || feedback?.busy || feedback?.error || row.data_status === "invalid_data"} />)}
             {!row.metrics.length && <small>尚无指标定义或读数</small>}
           </div>
           {!sensor && <button className="link" type="button" aria-label={"选择 " + row.id}
@@ -128,6 +136,6 @@ export default function LiveReadings({ rows, reload }) {
       })}
     </div>
     {visible.some(r => r.metrics.some(m => m.preview)) &&
-      <p className="live-foot">待核实读数仅供现场比对，暂不计入统计。时间为服务器接收时间。</p>}
+      <p className="live-foot">待核实读数仅供现场比对，暂不计入统计。时间为服务器接收时间。{search && "无设备采集时间的表显仅随当前仪器展示，不归入小区历史。"}</p>}
   </Panel>;
 }

@@ -118,6 +118,8 @@ async function run() {
 
     for (const [index, metric] of ["田面水位", "瞬时流量", "雨量示值"].entries()) {
       await row(["level","flow","rain"][index]).getByRole("link", { name: "查看指标趋势 →" }).click();
+      // Home also has a trend now. Wait for the target screen before inspecting its points.
+      await page.getByRole("heading", { name:"趋势与测量追溯" }).waitFor();
       await page.locator(".chart circle").first().waitFor();
       assert.equal(new URL(page.url()).searchParams.get("measurement_code"), metric);
       assert.equal(new URL(page.url()).searchParams.get("plot_id"), ["demo-field", "demo-inlet", null][index]);

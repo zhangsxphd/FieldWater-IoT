@@ -1,7 +1,13 @@
 import React, { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link as RouterLink } from "react-router-dom";
 import { Waves, Gauge, CloudRain, Radio, TriangleAlert, ArrowUpRight } from "lucide-react";
 import { fmt, labels, query, types } from "../shared.jsx";
+import { useScope } from "../layouts/Scope.jsx";
+
+function Link({ to, ...rest }) {
+  const { filters, to: scoped } = useScope();
+  return <RouterLink {...rest} to={scoped(to)} state={{ homeScope: filters }} />;
+}
 
 const icons = { water_level: Waves, electromagnetic_flow: Gauge, rainfall: CloudRain };
 

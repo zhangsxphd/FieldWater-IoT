@@ -1,10 +1,10 @@
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
 import AmapLayer from "./AmapLayer.jsx";
 import StartLayout from "./StartLayout.jsx";
 import { fieldLayout } from "../../../backend/src/field-layout.js";
 import SiteDialog, { markerUrl } from "./SiteDialog.jsx";
 import "./site.css";
 import React, { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import {
   Map as MapIcon,
   MapPin,
@@ -16,7 +16,6 @@ import {
   Activity,
   X,
   Table2,
-  RefreshCw,
   Waves,
   Gauge,
 } from "lucide-react";
@@ -95,14 +94,17 @@ function Timeline({ frames, replay, disabled }) {
   );
 }
 
-export default function FieldBoard({ snapshot, demo, refresh }) {
+export default function FieldBoard({ snapshot, demo }) {
   const { data, error, select } = snapshot;
+  const { filters, change } = useScope();
   const { at, experiments, experiment_id: id, stations } = data;
   const preview = !data.map;
   const map = data.map ?? { mode: "plan", items: fieldLayout() };
   const name = experiments.find((e) => e.id === id)?.name;
   const [starting, start] = useState(false);
-  const [target, focus] = useState({});
+  const [target, focus] = useState(() => ({
+    key: data.scope?.plot_id ? map.items.find(item => item.plot_id === data.scope.plot_id)?.key : undefined,
+  }));
   const [fit, reset] = useState(0);
   const [compare, showComparison] = useState(false);
   const [editingSite, openSite] = useState(false);
@@ -148,11 +150,16 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
   const gauges = readings.filter(shared);
   const rows = readings.filter((r) => !shared(r));
   const plots = items
-    .filter(isPlot)
+    .filter(item => isPlot(item) && (!filters.plot_id || item.plot_id === filters.plot_id))
     .sort((a, b) => a.label.localeCompare(b.label, "zh-CN", { numeric: true }));
   const plot = isPlot(selected) ? selected : null;
   const hits = plot ? rows.filter((r) => r.plot_id === plot.plot_id) : [];
   const visible = plot ? hits : rows;
+  function chooseFeature(item) {
+    if (filters.plot_id && item?.plot_id && item.plot_id !== filters.plot_id) {
+      change({ ...filters, plot_id: item.plot_id });
+    } else focus({ key: item?.key });
+  }
   function pick(p) {
     focus({ key: p?.key });
     if (p && showBase && !site?.anchor) setBase(false);
@@ -212,10 +219,6 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
               <span>{automatic ? "设备上报位置" : site?.name || "标位置"}</span>
             </button>
           )}
-          <button onClick={refresh}>
-            <RefreshCw size={14} />
-            刷新
-          </button>
           {!!rows.length && (
             <button onClick={() => animate(!motion)} aria-pressed={motion}>
               <Activity size={15} />
@@ -235,7 +238,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
           )}
         </div>
       </div>
-      {starting && <StartLayout selected={selected?.key} onClose={() => start(false)} />}
+      {starting && <StartLayout experiment={id} selected={selected?.key} onClose={() => start(false)} />}
       {editingSite && (
         <SiteDialog
           map={map}
@@ -325,7 +328,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                   plan={{
                     items,
                     selected,
-                    choose: (t) => focus({ key: t.key }),
+                    choose: chooseFeature,
                     rows,
                     active: target.pin,
                     locate,
@@ -337,7 +340,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
                   items={items}
                   mode={map.mode}
                   selected={selected}
-                  select={(t) => focus({ key: t?.key })}
+                  select={chooseFeature}
                   editing={false}
                   tool="select"
                   vertices={[]}
@@ -417,7 +420,7 @@ export default function FieldBoard({ snapshot, demo, refresh }) {
           </div>
         </div>
       )}
-      {demo && id === "demo-irrigation" && (
+      {demo && id === "demo-irrigation" && gauges.length > 0 && (
         <div className="field-notes">
           <span>演示数据 · 雨量周期待核实</span>
           <Link to="/alarms?sensor_id=demo-rain">练习雨量告警处置 →</Link>

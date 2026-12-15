@@ -1,6 +1,7 @@
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
 import LiveReadings from "../components/LiveReadings.jsx";
 import React, { useContext, useState } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import {
   useData,
   RuntimeMode,
@@ -23,14 +24,18 @@ export default function DataWorkspace({ mode }) {
   const [params, setParams] = useSearchParams();
   const demo = useContext(RuntimeMode) === "demo";
   const live = mode === "monitor" && !demo;
-  const devices = useData(live ? "/dashboard/readings" : "/devices", live ? 5000 : 30000, live),
-    series = useData("/telemetry/series"),
-    experiments = useData("/experiments"),
-    plots = useData("/plots");
+  const { filters, to, search } = useScope();
+  const historyOnly = mode !== "monitor";
+  const site = query({ site_id: filters.site_id });
+  const devices = useData(to(live ? "/dashboard/readings" : historyOnly ? "/devices?history=1" : "/devices"), live ? 5000 : 30000, live),
+    series = useData(live ? null : to("/telemetry/series"), 0),
+    experiments = useData(live ? null : "/experiments?" + site, 0),
+    plots = useData(live ? null : "/plots?" + site, 0);
   const sensor = params.get("sensor_id") || "",
     code = params.get("measurement_code") || "",
     unit = params.get("unit") || "";
   const [error, setError] = useState("");
+  const [revision, refresh] = useState(0);
   const options = series.data?.filter((r) => r.sensor_id === sensor) || [],
     selected = devices.data?.find((r) => r.id === sensor);
   const titles = {
@@ -54,7 +59,9 @@ export default function DataWorkspace({ mode }) {
       return;
     }
     delete v.series;
-    setParams(query({ ...v, measurement_code, unit }));
+    const next = query({ ...filters, ...v, measurement_code, unit });
+    if (next === params.toString()) refresh(n => n + 1);
+    else setParams(next);
   }
   if (demo && !params.size) return <Navigate replace to={"?" + demoLevelScope} />;
   return (
@@ -71,9 +78,13 @@ export default function DataWorkspace({ mode }) {
         ))}
       </div>
       <State state={devices}>
-        {(rows) => live && rows.length ? (
+        {(rows) => live && !rows.length ? (
+          <Panel><Empty to={search ? "/research" : "/devices?add=1"} action={search ? "查看安装记录" : "添加仪器"}>
+            {search ? "当前范围暂无在用仪器" : "暂无已登记仪器"}
+          </Empty></Panel>
+        ) : live ? (
           <>
-            <LiveReadings rows={rows} reload={devices.reload} />
+            <LiveReadings key={search} rows={rows} stale={!!devices.error} reload={devices.reload} />
             {selected?.metrics.some(m => m.measurement_code === code && m.unit === unit && m.latest_value != null) &&
               <Results key={params.toString()} params={params} mode={mode} />}
           </>
@@ -183,7 +194,7 @@ export default function DataWorkspace({ mode }) {
                         experiments={experiments}
                         plots={plots}
                       />
-                      <button className="primary">查询</button>
+                      <button className="primary" disabled={experiments.loading || plots.loading || !!experiments.error || !!plots.error}>查询</button>
                     </form>
                     {(experiments.error || plots.error) && (
                       <p role="alert" className="error">
@@ -206,10 +217,10 @@ export default function DataWorkspace({ mode }) {
                     {selected && (
                       <div className="scope">
                         <span>
-                          网关通信 <Status value={selected.gateway_status} />
+                          当前网关通信 <Status value={selected.gateway_status} />
                         </span>
                         <span>
-                          仪器数据 <Status value={selected.data_status} />
+                          当前仪器数据 <Status value={selected.data_status} />
                         </span>
                         <Link to={"/devices/" + encodeURIComponent(sensor)}>
                           仪器详情 →
@@ -232,7 +243,7 @@ export default function DataWorkspace({ mode }) {
                   </Panel>
                   {sensor && code ? (
                     <Results
-                      key={params.toString() + mode}
+                      key={params.toString() + mode + revision}
                       params={params}
                       mode={mode}
                     />
@@ -261,9 +272,9 @@ export default function DataWorkspace({ mode }) {
               ) : (
                 <Panel>
                   <Empty
-                    to="/devices?tab=gateways"
-                    action="开始登记"
-                    hint="先登记实际网关并关联仪器，不会填充演示数据。"
+                    to={search ? "/research" : "/devices?add=1"}
+                    action={search ? "查看安装记录" : "添加仪器"}
+                    hint={search ? "历史数据按采集时的安装记录查询。" : "登记仪器后即可查看接收记录。"}
                   >
                     暂无已登记仪器
                   </Empty>
@@ -283,6 +294,7 @@ function Results({ params, mode }) {
     basis = filters.time_basis || "received_at";
   const data = useData(
     "/telemetry/history?" + query({ ...filters, limit, offset: page * limit }),
+    mode === "monitor" ? 30000 : 0,
   );
   return (
     <>
@@ -336,7 +348,7 @@ function Results({ params, mode }) {
   );
 }
 function Statistics({ filters }) {
-  const stats = useData("/telemetry/statistics?" + query(filters));
+  const stats = useData("/telemetry/statistics?" + query(filters), 0);
   const display = (v) =>
     v == null ? "—" : Number(v.toPrecision(7)) + " " + filters.unit;
   return (

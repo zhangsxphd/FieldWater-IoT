@@ -1,7 +1,8 @@
+import { ScopeLink as Link } from "../layouts/Scope.jsx";
 import FlowConnection from "../components/FlowConnection.jsx";
 import { PlateManager } from "./Nameplates.jsx";
 import React, { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
   useData,
   State,

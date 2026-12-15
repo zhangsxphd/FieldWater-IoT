@@ -1,5 +1,7 @@
-import React, { createContext, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import React, { createContext, useState } from "react";
+import { ScopeLink as Link } from "./layouts/Scope.jsx";
+import { api } from "./api/requests.js";
+export { api, useData } from "./api/requests.js";
 import { Waves, RefreshCw } from "lucide-react";
 export const RuntimeMode = createContext("live");
 export const types = {
@@ -29,7 +31,7 @@ export const labels = {
   verified: "已验证",
   valid: "有效",
   invalid: "无效",
-  unverified: "未核实",
+  unverified: "待核实",
   missing: "时间缺失",
   future: "未来时间",
   not_checked: "未检查",
@@ -46,51 +48,6 @@ export const query = (o) =>
   new URLSearchParams(
     Object.entries(o).filter(([, v]) => v !== "" && v != null),
   ).toString();
-export async function api(path, options = {}) {
-  const r = await fetch("/api" + path, options);
-  if (r.status === 401 && path !== "/login") window.location.reload();
-  if (!r.ok) {
-    let b = {};
-    try {
-      b = await r.json();
-    } catch {}
-    throw Error(
-      b.error?.message || b.error || b.message || `请求失败 (${r.status})`,
-    );
-  }
-  return r.json();
-}
-export function useData(path, interval = 30000, keepOnRefresh = false) {
-  const [state, set] = useState({ loading: true, data: null, error: null }),
-    [version, refresh] = useState(0);
-  useEffect(() => {
-    let active = true,
-      running = false;
-    const abort = new AbortController();
-    set(prev => keepOnRefresh && prev.path === path && prev.data != null ? prev : { loading: true, data: null, error: null });
-    async function run() {
-      if (running) return;
-      running = true;
-      try {
-        const data = await api(path, { signal: abort.signal });
-        if (active) set({ path, data, loading: false, error: null });
-      } catch (e) {
-        if (active && e.name !== "AbortError")
-          set({ data: null, loading: false, error: e.message });
-      } finally {
-        running = false;
-      }
-    }
-    run();
-    const timer = setInterval(run, interval);
-    return () => {
-      active = false;
-      clearInterval(timer);
-      abort.abort();
-    };
-  }, [path, version, interval, keepOnRefresh]);
-  return { ...state, reload: () => refresh((v) => v + 1) };
-}
 export function State({ state, children }) {
   if (state.loading)
     return (
@@ -98,6 +55,10 @@ export function State({ state, children }) {
         正在读取数据…
       </div>
     );
+  if (state.error && state.data != null) return <>
+    <div role="alert" className="field-error">刷新失败，当前显示上次结果。<button onClick={state.reload}>重试</button></div>
+    {children(state.data)}
+  </>;
   if (state.error)
     return (
       <div className="empty error" role="alert">

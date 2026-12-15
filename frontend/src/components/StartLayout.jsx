@@ -2,15 +2,17 @@ import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { X } from "lucide-react";
 import { State, useData, post } from "../shared.jsx";
+import { useScope } from "../layouts/Scope.jsx";
 
-export default function StartLayout({ selected, onClose }) {
+export default function StartLayout({ experiment, selected, onClose }) {
   const dialog = useRef(null);
-  const experiments = useData("/experiments");
+  const { filters } = useScope();
+  const experiments = useData("/experiments?" + new URLSearchParams(filters));
   const navigate = useNavigate();
   const [choice, choose] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, report] = useState("");
-  const id = choice ?? experiments.data?.[0]?.id ?? "";
+  const id = choice ?? experiment ?? experiments.data?.[0]?.id ?? "";
   useEffect(() => {
     const el = dialog.current;
     el.showModal();
@@ -30,6 +32,7 @@ export default function StartLayout({ selected, onClose }) {
           await post("/experiments", {
             id: form.get("id"),
             name: form.get("name"),
+            site_id: filters.site_id,
           })
         ).id;
       navigate("/research/map/" + encodeURIComponent(target), {

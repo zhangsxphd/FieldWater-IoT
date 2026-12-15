@@ -59,66 +59,6 @@ button:disabled {
   font-size: 16px;
   color: #4e6059;
 }
-.brand-mark {
-  color: #0e8d4f;
-  display: flex;
-}
-.top-divider {
-  height: 28px;
-  width: 1px;
-  background: #dbe4df;
-}
-.top-subtitle {
-  font-weight: 650;
-  color: #243c32;
-  font-size: 16px;
-}
-.top-right {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 25px;
-  font-size: 13px;
-  color: #556a60;
-}
-.top-right a {
-  color: #52665d;
-}
-.sidebar {
-  position: fixed;
-  top: 70px;
-  bottom: 0;
-  left: 0;
-  width: 218px;
-  background: #fff;
-  border-right: 1px solid #e0e8e4;
-  padding: 24px 12px;
-  display: flex;
-  flex-direction: column;
-}
-.sidebar nav {
-  display: grid;
-  gap: 5px;
-}
-.sidebar nav a {
-  height: 46px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  border-radius: 7px;
-  padding: 0 15px;
-  color: #66776f;
-  font-size: 14px;
-  font-weight: 550;
-}
-.sidebar nav a.active {
-  color: #087c46;
-  background: #eaf5ee;
-  font-weight: 700;
-}
-.sidebar nav a:hover {
-  background: #f1f7f3;
-}
 main {
   margin-left: 218px;
   padding: 30px 36px 60px;
@@ -538,26 +478,11 @@ td {
   main {
     padding: 24px;
   }
-  .sidebar {
-    width: 70px;
-    padding: 20px 8px;
-  }
-  .sidebar nav a {
-    justify-content: center;
-    padding: 0;
-  }
-  .sidebar nav span {
-    display: none;
-  }
   main {
     margin-left: 70px;
   }
   .dashboard-grid {
     grid-template-columns: 1fr;
-  }
-  .top-subtitle,
-  .top-divider {
-    display: none;
   }
   .form-grid {
     grid-template-columns: repeat(2, 1fr);
@@ -570,26 +495,6 @@ td {
   }
   .brand > span:last-child {
     display: none;
-  }
-  .sidebar {
-    top: auto;
-    bottom: 0;
-    width: 100%;
-    height: 62px;
-    padding: 4px;
-    z-index: 4;
-    border-top: 1px solid #e0e8e4;
-  }
-  .sidebar nav {
-    display: flex;
-    justify-content: space-around;
-  }
-  .sidebar nav a {
-    width: 40px;
-    height: 50px;
-  }
-  .sidebar nav svg {
-    width: 18px;
   }
   main {
     margin: 0;
@@ -621,9 +526,6 @@ td {
   }
   .chart-caption {
     font-size: 10px;
-  }
-  .top-right {
-    gap: 14px;
   }
 }
 
@@ -839,10 +741,6 @@ td small {
   }
 }
 @media (max-width: 600px) {
-  .top-right {
-    font-size: 11px;
-    gap: 12px;
-  }
   .readiness {
     grid-template-columns: 1fr;
   }
@@ -858,9 +756,6 @@ td small {
   .filters {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-  }
-  .sidebar nav a {
-    width: 36px;
   }
   .row-actions {
     flex-wrap: wrap;
@@ -1248,7 +1143,6 @@ summary {
 .sign-in label { display: grid; gap: 8px; margin-bottom: 18px; font-size: 14px; }
 .sign-in input { min-height: 44px; width: 100%; font-size: 16px; }
 .sign-in .primary { display: flex; align-items: center; gap: 12px; justify-content: center; width: 100%; min-height: 44px; }
-.top-right .sign-out { padding: 7px 11px; color: #345c46; font: inherit; }
 .mqtt-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
 .mqtt-summary small, .mqtt-topics { color: #50675b; font-size: 13px; }
 .mqtt-summary strong { display: block; margin-top: 6px; font-size: 16px; }

@@ -4,20 +4,25 @@
 
 ```mermaid
 flowchart TD
-  Hardware[实际仪器与 DTU：尚未连接] -.待说明书与身份验证.-> Adapter[独立 Mosquitto TLS 与 Topic ACL]
-  Adapter -.未来内部调用.-> Ingest[接收内核]
+  Hardware[实际仪器与 DTU] --> Adapter[独立 Mosquitto TLS 与 Topic ACL]
+  Adapter --> Ingest[接收内核]
   Ingest --> Raw[原始报文及通信/时间质量]
   Raw --> Dedupe[重复与冲突识别]
   Dedupe --> Parse[解析与不可覆盖的档案快照]
   Parse --> Metrics[多指标事务写入及独立质量]
   Metrics --> Query[有效测量查询 / 全范围统计]
-  Research[试验 / 小区 / 安装履历] --> Query
+  Research[基地 / 试验 / 小区 / 安装履历] --> Query
   Query --> UI[React 工作界面与 CSV / JSON 导出]
   Raw --> Diagnostics[接收诊断与原文追溯]
   Metrics --> Status[网关 / 仪器 / 指标状态]
   Status --> Alarms[本地告警：触发 / 确认 / 恢复]
   Alarms --> UI
+  Research --> Overview[范围与首页快照]
+  Status --> Overview
+  Overview --> UI
 ```
+
+新版工作区、范围筛选、兼容路径和回退步骤见 [田水智联 2.0](PRODUCT_ARCHITECTURE_V2.md)。
 
 `backend/src/app.js` 管理独立网关/仪器；`telemetry-api.js` 提供详情、档案、分析和导出；`operations.js` 提供试验、安装、告警处置与审计。查询共同使用 `queries.js` 的筛选条件，避免分页、统计和导出采用不同时间口径。
 

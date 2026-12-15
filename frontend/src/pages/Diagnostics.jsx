@@ -1,6 +1,7 @@
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
 import React, { useContext, useState } from "react";
 import MqttStatus from "../components/MqttStatus.jsx";
-import { Link, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import {
   useData,
   RuntimeMode,
@@ -16,6 +17,7 @@ import {
 } from "../shared.jsx";
 export default function Diagnostics() {
   const mode = useContext(RuntimeMode);
+  const { filters: scope } = useScope();
   const [params, setParams] = useSearchParams(),
     [page, setPage] = useState(0),
     devices = useData("/devices"),
@@ -31,7 +33,7 @@ export default function Diagnostics() {
   function filter(e) {
     e.preventDefault();
     setPage(0);
-    setParams(query(Object.fromEntries(new FormData(e.currentTarget))));
+    setParams(query({ ...scope, ...Object.fromEntries(new FormData(e.currentTarget)) }));
   }
   return (
     <>

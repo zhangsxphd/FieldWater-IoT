@@ -1,0 +1,136 @@
+// Self-contained local server and database. No broker, production files or hardware.
+const assert = require("node:assert/strict");
+const { mkdtempSync, rmSync, mkdirSync } = require("node:fs");
+const { tmpdir } = require("node:os");
+const { join, resolve } = require("node:path");
+const { chromium } = require("../frontend/node_modules/playwright");
+
+(async () => {
+  const { startLocalPreview } = await import("../frontend/scripts/local-preview.mjs");
+  const { buildApp } = await import("../backend/src/app.js");
+  const { openDatabase } = await import("../backend/src/db.js");
+  const { createInstallation, createPlot, createExperiment } = await import("../backend/src/research.js");
+  const { createSite } = await import("../backend/src/scope.js");
+  const { ingest } = await import("../backend/src/ingest.js");
+  const root = mkdtempSync(join(tmpdir(), "fieldwater-scope-"));
+  const db = openDatabase(join(root, "isolated.sqlite"));
+  let browser, server;
+  try {
+    const time = Date.now();
+    const iso = offset => new Date(time + offset * 1000).toISOString();
+    db.exec(`INSERT INTO gateways(id,name,timeout_seconds) VALUES ('test','test',300);
+      INSERT INTO sensors(id,gateway_id,type,name,freshness_seconds) VALUES
+      ('meter-a','test','water_level','隔离仪器甲',300),('meter-b','test','water_level','隔离仪器乙',300)`);
+    createSite(db, { id:"b", name:"测试乙" });
+    for (const id of ["a", "b"]) {
+      createExperiment(db, { id, site_id: id === "a" ? null : "b", name:"隔离试验" + id });
+      createPlot(db, { id, experiment_id:id, name:"隔离小区" + id });
+      const sensorId = "meter-" + id;
+      createInstallation(db, { sensor_id:sensorId, plot_id:id, start_at:iso(-120) });
+      for (const n of [1,2]) ingest(db, {
+        gatewayId:"test", sensorId, transport:"test", source:"test", rawPayload:Buffer.from("isolated"),
+        receivedAt:iso(-n), deviceTimestamp:iso(-n), communicationVerified:true,
+        parse: () => ({ measurement_code:"qa", unit:"test", value:n, value_quality:"valid" }),
+      });
+    }
+    const app = buildApp(db, { logger:false, developmentUi:false });
+    server = await startLocalPreview(app);
+    const origin = "http://127.0.0.1:" + server.httpServer.address().port;
+    browser = await chromium.launch(process.env.CHROME_PATH ? { executablePath:process.env.CHROME_PATH }
+      : process.env.CI ? {} : { channel:"chrome" });
+    const page = await browser.newPage({ viewport:{ width:1440,height:900 } });
+    page.setDefaultTimeout(10000);
+    const errors = [], commands = [];
+    page.on("pageerror", e => errors.push(e.message));
+    page.on("console", m => { if (["warning","error"].includes(m.type())) errors.push(m.text()); });
+    page.on("request", r => { if (/\/instruments\/.*\/(read|dtu)/.test(r.url())) commands.push(r.url()); });
+    const nav = name => page.locator("nav").getByRole("link", { name, exact:true });
+    const button = name => page.getByRole("button",{name,exact:true});
+    const select = name => page.getByLabel("监测范围" + name,{exact:true});
+    const rows = page.locator(".live-row");
+    await page.goto(origin + "/research");
+    await button("新建基地").click();
+    await page.locator("[name=id]").fill("a");
+    await page.locator("[name=name]").fill("测试甲");
+    await button("保存记录").click();
+    await page.getByText("2 个基地").waitFor();
+    await button("关联基地").click();
+    await page.locator("[name=experiment_id]").selectOption("a");
+    await page.locator("[name=site_id]").selectOption("a");
+    await button("保存记录").click();
+    await page.getByText(/a · 测试甲/).waitFor();
+    await nav("数据总览").click();
+    await page.getByLabel("选择田块图").waitFor();
+    assert.equal(await rows.count(),2);
+    await button("收起导航").click();
+    await button("展开导航").click();
+    await page.locator(".kpi").nth(1).click();
+    await page.getByRole("dialog").getByText(/1 \/ 1/).waitFor();
+    await button("关闭详情").click();
+
+    // Hold a complete earlier response until the later scope has rendered.
+    let release, seen, completed;
+    const gate = new Promise(r => { release=r; });
+    const sent = new Promise(r => { seen=r; });
+    const done = new Promise(r => { completed=r; });
+    await page.route("**/api/dashboard/field*site_id=a*", async route => {
+      const response = await route.fetch();
+      seen();
+      await gate;
+      try { await route.fulfill({response}); } finally { completed(); }
+    }, {times:1});
+    await select("基地").selectOption("a");
+    await sent;
+    await select("基地").selectOption("b");
+    await page.locator(".live-row[aria-label=meter-b]").waitFor();
+    release();
+    await done;
+    await page.getByText(/还没有绘制田块图/).waitFor();
+    assert.equal(await rows.count(),1);
+    assert.equal(await rows.getAttribute("aria-label"),"meter-b");
+    await select("试验").selectOption("b");
+    await select("小区").selectOption("b");
+    await page.reload();
+    await rows.waitFor();
+    assert.equal(await select("小区").inputValue(),"b");
+    assert.equal(await page.locator(".kpi strong").first().innerText(),"1");
+    await button("刷新").click();
+    for (const [width,height] of [[1920,1080],[1440,900],[1366,768],[768,1024],[390,844]]) {
+      await page.setViewportSize({width,height});
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "overflow at " + width);
+      const output = process.env.FIELDWATER_QA_OUTPUT;
+      if (output) {
+        const repo = resolve(__dirname,"..");
+        assert.ok(resolve(output) !== repo && !resolve(output).startsWith(repo + "/"));
+        mkdirSync(output,{recursive:true});
+        await page.screenshot({path:join(output,"scope-test-" + width + ".png")});
+      }
+    }
+    await nav("设备管理").click();
+    await page.getByText("隔离仪器乙", {exact:true}).waitFor();
+    assert.equal(await page.locator("tbody tr").count(),1);
+    await page.getByLabel("搜索设备").fill("not-found");
+    await page.getByText("没有匹配的设备").waitFor();
+    await nav("监测分析").click();
+    await rows.waitFor();
+    await page.getByLabel("选择仪器",{exact:true}).selectOption("meter-b");
+    await page.getByLabel("选择指标",{exact:true}).selectOption(JSON.stringify(["qa","test"]));
+    await page.getByRole("link",{name:"历史数据",exact:true}).click();
+    await page.locator("tbody tr").first().waitFor();
+    assert.equal(await page.locator("tbody tr").count(),2);
+    assert.equal(new URL(page.url()).searchParams.get("site_id"),"b");
+    await nav("告警管理").click();
+    assert.equal(new URL(page.url()).searchParams.get("plot_id"),"b");
+    await button("筛选告警").click();
+    assert.equal(new URL(page.url()).searchParams.get("experiment_id"),"b");
+    assert.deepEqual(commands,[]);
+    assert.deepEqual(errors,[]);
+    console.log("PASS: site creation, attribution, late response isolation, 5 viewports, cross-page scope and no hardware calls");
+  } finally {
+    if (browser) await browser.close();
+    if (server) await server.close();
+    db.close();
+    rmSync(root,{force:true,recursive:true});
+  }
+})().catch(e => { console.error(e); process.exitCode = 1; });

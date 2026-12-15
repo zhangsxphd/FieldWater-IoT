@@ -1,8 +1,11 @@
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
+import FlowGroup from "../components/FlowGroup.jsx";
 import AddInstrument from "../components/AddInstrument.jsx";
-import React, { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import React, { useContext, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   api,
+  RuntimeMode,
   useData,
   State,
   Panel,
@@ -34,10 +37,17 @@ const sensorFields = [
   ["notes", "备注"],
 ];
 export default function Equipment() {
+  const { filters, to, search } = useScope();
+  const hosted = useContext(RuntimeMode) === "hosted";
+  const [keyword, find] = useState("");
+  const [category, choose] = useState("");
   const [params, setParams] = useSearchParams(),
-    tab = params.get("tab") === "gateways" ? "gateways" : "sensors";
-  const gateways = useData("/gateways"),
-    sensors = useData("/devices");
+    tab = hosted && params.get("tab") === "groups" ? "groups" : params.get("tab") === "gateways" ? "gateways" : "sensors";
+  const gateways = useData(tab === "groups" ? null : to("/gateways")),
+    sensors = useData(tab === "sensors" ? to("/dashboard/readings") : null);
+  // Registration can use any existing gateway. Never limit the form to those already installed here.
+  const registration = useData(search && tab === "sensors" ? "/gateways" : null);
+  const choices = search ? registration : gateways;
   const adding = tab === "sensors" && params.get("add") === "1";
   const data = tab === "gateways" ? gateways : sensors;
   const [editor, setEditor] = useState(null),
@@ -45,7 +55,9 @@ export default function Equipment() {
     [saving, setSaving] = useState(false),
     [notice, setNotice] = useState("");
   function changeTab(next) {
-    setParams({ tab: next });
+    setParams({ ...filters, tab: next, ...(next === "groups" && { group:"flow" }) });
+    find("");
+    choose("");
     setEditor(null);
     setError("");
     setNotice("");
@@ -96,25 +108,27 @@ export default function Equipment() {
           >
             网关管理
           </button>
+          {hosted && <button className={tab === "groups" ? "active" : ""} onClick={() => changeTab("groups")}>分组与采集</button>}
         </div>
-        {!adding && <button className="primary" onClick={() => {
+        {!adding && tab !== "groups" && <button className="primary" onClick={() => {
           setNotice("");
           setError("");
           if (tab === "gateways") setEditor({});
-          else { setEditor(null); setParams({ add: "1" }); }
+          else { setEditor(null); setParams({ ...filters, add: "1" }); }
         }}>
           {tab === "gateways" ? "登记网关" : "添加仪器"}
         </button>}
       </div>
+      {tab === "groups" && <><p className="scope-text">通信组配置适用于组内全部仪器，切换基地和试验不会改变采集设置。</p><FlowGroup /></>}
       {adding && <AddInstrument close={() => changeTab("sensors")}
         reload={() => { gateways.reload(); sensors.reload(); }}
-        shared={gateways.data?.length ? () => { changeTab("sensors"); setEditor({}); } : null} />}
+        shared={choices.data?.length ? () => { changeTab("sensors"); setEditor({}); } : null} />}
       {notice && (
         <p className="success" role="status">
           {notice}
         </p>
       )}
-      {!adding && editor && (
+      {!adding && tab !== "groups" && editor && (
         <Panel
           title={
             (editor.id ? "修改" : "登记") +
@@ -140,7 +154,7 @@ export default function Equipment() {
                     disabled={Boolean(editor.id)}
                   >
                     <option value="">选择已登记网关</option>
-                    {gateways.data?.map((g) => (
+                    {choices.data?.map((g) => (
                       <option key={g.id} value={g.id}>
                         {g.name} · {g.id}
                       </option>
@@ -211,22 +225,28 @@ export default function Equipment() {
           </form>
         </Panel>
       )}
-      {!adding && <Panel
+      {!adding && tab !== "groups" && <Panel
         title={tab === "gateways" ? "已登记网关" : "已登记仪器"}
         extra={<Refresh onClick={data.reload} />}
       >
+        <div className="filters inventory-filter">
+          <input type="search" aria-label="搜索设备" placeholder="搜索名称、型号或编号" value={keyword} onChange={e => find(e.target.value)} />
+          {tab === "sensors" && <select aria-label="仪器类型筛选" value={category} onChange={e => choose(e.target.value)}>
+            <option value="">全部类型</option>{Object.entries(types).map(([key,label]) => <option key={key} value={key}>{label}</option>)}
+          </select>}
+        </div>
         <State state={data}>
           {(rows) => {
-            const shown =
-              tab === "sensors" && params.get("gateway_id")
-                ? rows.filter((r) => r.gateway_id === params.get("gateway_id"))
-                : rows;
+            const shown = rows.filter(r =>
+              (tab !== "sensors" || !params.get("gateway_id") || r.gateway_id === params.get("gateway_id")) &&
+              (!category || r.type === category) && [r.name, r.id, r.model, r.gateway_id].some(v =>
+                v?.toLowerCase().includes(keyword.trim().toLowerCase())));
             return (
               <>
                 {tab === "sensors" && params.get("gateway_id") && (
                   <p className="note">
                     当前网关：{params.get("gateway_id")}{" "}
-                    <button onClick={() => setParams({ tab: "sensors" })}>
+                    <button onClick={() => setParams({ ...filters, tab: "sensors" })}>
                       查看全部
                     </button>
                   </p>
@@ -249,6 +269,7 @@ export default function Equipment() {
                                 "仪器",
                                 "网关通信",
                                 "自身数据状态",
+                                "最近读数",
                                 "最近有效数据接收时间",
                                 "时效配置",
                                 "操作",
@@ -273,8 +294,9 @@ export default function Equipment() {
                               )}
                               <small>
                                 {r.id}
-                                {r.type ? " · " + types[r.type] : ""}
+                                {r.type ? " · " + types[r.type] : ""}{r.model && " · " + r.model}
                               </small>
+                              {r.installation && <small>{[r.installation.site_name, r.installation.experiment_name, r.installation.plot_name].filter(Boolean).join(" / ")}</small>}
                             </td>
                             {tab === "gateways" ? (
                               <>
@@ -306,6 +328,10 @@ export default function Equipment() {
                                 <td>
                                   <Status value={r.data_status} />
                                 </td>
+                                <td>{r.metrics.map(m => <small key={JSON.stringify([m.measurement_code, m.unit])}>
+                                  {m.measurement_code} · {m.preview?.value ?? m.latest_value ?? "—"} {m.unit}
+                                  {m.preview && (m.preview.stale ? " · 待核实，已过期" : " · 待核实")}
+                                </small>)}{!r.metrics.length && "—"}</td>
                                 <td>{fmt(r.last_valid_received_at)}</td>
                                 <td>
                                   {r.freshness_seconds
@@ -352,7 +378,8 @@ export default function Equipment() {
                       </tbody>
                     </table>
                   </div>
-                ) : (
+                ) : keyword || category ? <Empty>没有匹配的设备</Empty> : search ?
+                  <Empty to="/research" action="查看安装记录">范围内暂无在用设备</Empty> : (
                   <Empty
                     hint={
                       tab === "gateways"

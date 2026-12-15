@@ -226,7 +226,7 @@ function Workspace({ id }) {
         body: JSON.stringify(current),
       });
       if (fromTemplate && data.items.length) {
-        navigate("/", { replace: true, state: { experiment: id } });
+        navigate("/?experiment_id=" + encodeURIComponent(id), { replace: true });
         return;
       }
       load(data);

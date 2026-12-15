@@ -1,5 +1,6 @@
 import React, { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { ScopeLink as Link, useScope } from "../layouts/Scope.jsx";
+import { useSearchParams } from "react-router-dom";
 import {
   useData,
   State,
@@ -11,17 +12,20 @@ import {
   post,
 } from "../shared.jsx";
 export default function Research() {
+  const { catalog, filters, to } = useScope();
+  const sites = catalog.data?.sites ?? [];
   const [params] = useSearchParams(),
-    experiments = useData("/experiments"),
-    plots = useData("/plots"),
+    experiments = useData(to("/experiments")),
+    plots = useData(to("/plots")),
     devices = useData("/devices"),
-    installations = useData("/installations");
+    installations = useData(to("/installations"));
   const [editor, setEditor] = useState(null),
     [closing, setClosing] = useState(null),
     [error, setError] = useState(""),
     [success, setSuccess] = useState(""),
     [busy, setBusy] = useState(false);
   function reload() {
+    catalog.reload();
     experiments.reload();
     plots.reload();
     devices.reload();
@@ -42,10 +46,9 @@ export default function Research() {
       if (body[k]) body[k] = new Date(body[k]).toISOString();
       else if (k in body) body[k] = null;
     try {
-      await post(
-        closing ? "/installations/" + closing.id + "/close" : "/" + editor,
-        body,
-      );
+      const target = closing ? "/installations/" + closing.id + "/close" :
+        editor === "assign" ? "/experiments/" + encodeURIComponent(body.experiment_id) + "/site" : "/" + editor;
+      await post(target, body);
       setSuccess(closing ? "旧安装记录已结束，历史归属保留。" : "记录已保存。");
       setEditor(null);
       setClosing(null);
@@ -58,6 +61,13 @@ export default function Research() {
   }
   return (
     <>
+      <div className="site-archive">
+        <div><strong>试验基地</strong>
+          <small>{filters.site_id ? sites.find(s => s.id === filters.site_id)?.name :
+            sites.length ? sites.length + " 个基地" : "尚未建立基地"}</small>
+        </div>
+        <button onClick={() => edit("sites")}>新建基地</button>
+      </div>
       {success && (
         <p role="status" className="success">
           {success}
@@ -69,6 +79,8 @@ export default function Research() {
             closing
               ? "结束安装记录"
               : {
+                  sites: "新建基地",
+                  assign: "关联已有试验",
                   experiments: "新建试验",
                   plots: "新建小区",
                   installations: "记录仪器安装",
@@ -94,6 +106,27 @@ export default function Research() {
             {(editor === "installations" || closing) && (
               <p className="form-note wide">安装区间含起始时刻，不含结束时刻。同一仪器的安装时间不能重叠。</p>
             )}
+            {editor === "sites" && <>
+              <label>基地编号 *<input name="id" required maxLength={100} placeholder="字母或数字开头" /></label>
+              <label>基地名称 *<input name="name" required maxLength={200} /></label>
+              <label>基地说明<input name="description" maxLength={2000} /></label>
+            </>}
+            {editor === "assign" && <label>未分类试验
+              <select name="experiment_id" required defaultValue="">
+                <option value="">选择待关联的试验</option>
+                {catalog.data?.experiments.filter(e => !e.site_id).map(e =>
+                  <option key={e.id} value={e.id}>{e.name} · {e.id}</option>)}
+              </select>
+            </label>}
+            {(editor === "experiments" || editor === "assign") && <label>所属基地
+              <select name="site_id" required={editor === "assign"} defaultValue={filters.site_id || ""}>
+                <option value="">{editor === "assign" ? "选择基地" : "未分类"}</option>
+                {sites.map(s => <option key={s.id} value={s.id}>{s.name} · {s.id}</option>)}
+              </select>
+            </label>}
+            {editor === "assign" && <p className="wide form-note">
+              基地筛选会包含该试验的全部历史记录。关联保存后不能直接改到其他基地，仪器的通信组不会变化。
+            </p>}
             {editor === "experiments" && (
               <>
                 <label>
@@ -112,7 +145,7 @@ export default function Research() {
               <>
                 <label>
                   所属试验 *
-                  <select name="experiment_id" required defaultValue="">
+                  <select name="experiment_id" required defaultValue={filters.experiment_id || ""}>
                     <option value="">选择试验</option>
                     {(experiments.data || []).map((r) => (
                       <option key={r.id} value={r.id}>
@@ -152,7 +185,7 @@ export default function Research() {
                 </label>
                 <label>
                   试验 / 小区 *
-                  <select name="plot_id" required defaultValue="">
+                  <select name="plot_id" required defaultValue={filters.plot_id || ""}>
                     <option value="">选择小区</option>
                     {(plots.data || []).map((r) => (
                       <option key={r.id} value={r.id}>
@@ -206,6 +239,8 @@ export default function Research() {
           title="试验档案"
           extra={<div className="row-actions">
             <Refresh onClick={reload} />
+            {!!sites.length && catalog.data?.experiments.some(e => !e.site_id) &&
+              <button onClick={() => edit("assign")}>关联基地</button>}
             <button className="primary" onClick={() => edit("experiments")}>新建试验</button>
           </div>}
         >
@@ -217,9 +252,10 @@ export default function Research() {
                     <div key={r.id}>
                       <span>
                         <strong>{r.name}</strong>
-                        <small>{r.id}</small>
+                        <small>{r.id} · {r.site_name || "未分类"} · {r.plot_count} 个小区</small>
                         {r.description && <small>{r.description}</small>}
                       </span>
+                      <Link to={"/?experiment_id=" + encodeURIComponent(r.id)}>查看监测</Link>
                       <Link className="secondary" to={"/research/map/" + encodeURIComponent(r.id)}>田块图</Link>
                       <Link
                         to={
