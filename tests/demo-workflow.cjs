@@ -30,7 +30,7 @@ async function run() {
     };
     const open = async path => {
       await page.goto(origin + path, { waitUntil: "networkidle" });
-      await page.getByText("演示模式", { exact: true }).waitFor();
+      await page.getByRole("banner").getByText("演示模式", { exact: true }).waitFor();
       assert.equal(await page.title(), "田水智联 · 演示模式");
       assert.equal(await page.locator("vite-error-overlay").count(), 0);
     };

@@ -1,19 +1,11 @@
-import { Link, Navigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { useScope } from "../layouts/Scope.jsx";
 import {
   Bell,
   CircleCheck,
   RefreshCw,
-  Settings as Gear,
   ScrollText,
   Search,
-  ShieldCheck,
-  Wrench,
-  ChevronRight,
-  Database,
-  Download,
-  Landmark,
-  Ruler,
 } from "lucide-react";
 import { FormDialog, DetailDrawer, MetricCard } from "../components/WorkspaceKit.jsx";
 import { displayText, displayName } from "../labels.js";
@@ -388,73 +380,6 @@ function AlarmDetails({ a }) {
   );
 }
 
-export function Settings() {
-  const mode = useContext(RuntimeMode);
-  const [params] = useSearchParams();
-  if (params.has("group"))
-    return <Navigate replace to={"/maintenance/mqtt?" + query({ group: params.get("group") })} />;
-  const items = [
-    [
-      Landmark,
-      "运行环境",
-      mode === "hosted"
-        ? "正式平台 · 管理员登录"
-        : mode === "demo"
-          ? "演示模式 · 内存数据库"
-          : "本机开发环境",
-    ],
-    [Ruler, "单位与显示", "沿用指标档案单位 · 浏览器本地时间"],
-    [Bell, "告警规则", "通信超时、数据时效、测量异常与低电压"],
-    [Database, "数据保留", "保留原始报文、解析依据与安装履历"],
-    [Download, "导出格式", "CSV 或 JSON · 时间使用 UTC"],
-  ];
-  return (
-    <>
-      <div className="settings-grid">
-        <Panel
-          title={
-            <>
-              <Gear />
-              基础配置
-            </>
-          }
-        >
-          {items.map(([Icon, title, desc]) => (
-            <div className="info-row" key={title}>
-              <Icon size={20} />
-              <strong>{title}</strong>
-              <span>{desc}</span>
-            </div>
-          ))}
-        </Panel>
-        <Panel
-          title={
-            <>
-              <Wrench />
-              相关维护
-            </>
-          }
-        >
-          {[
-            [Gear, "网关与通信", "管理独立网关", "/maintenance/gateways"],
-            [Database, "MQTT 配置", "查看接收通道", "/maintenance/mqtt"],
-            [ScrollText, "协议档案", "管理协议和指标版本", "/maintenance/profiles"],
-            [ShieldCheck, "系统检查", "核对配置及归属", "/maintenance/checks"],
-            [Wrench, "系统运维", "查看系统状态", "/maintenance/system"],
-          ].map(([Icon, title, desc, to]) => (
-            <Link key={to} className="info-row" to={to}>
-              <Icon size={20} />
-              <strong>{title}</strong>
-              <span>{desc}</span>
-              <ChevronRight size={17} />
-            </Link>
-          ))}
-        </Panel>
-      </div>
-      <AuditLog />
-    </>
-  );
-}
 export function SystemInfo({ checks }) {
   const mode = useContext(RuntimeMode);
   const demo = mode === "demo";
@@ -555,7 +480,7 @@ export function SystemInfo({ checks }) {
     </>
   );
 }
-function AuditLog() {
+export function AuditLog() {
   const [page, setPage] = useState(0),
     data = useData("/audit?" + query({ limit: 10, offset: page * 10 }));
   return (

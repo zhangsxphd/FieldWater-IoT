@@ -1,3 +1,4 @@
+import { usePreferences } from "../preferences.js";
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
@@ -57,6 +58,7 @@ async function signOut() {
 }
 
 export default function AppLayout({ mode, children }) {
+  const { density, refresh } = usePreferences();
   const { pathname, search } = useLocation();
   const { catalog } = useScope();
   const [compact, toggle] = useState(false);
@@ -83,7 +85,7 @@ export default function AppLayout({ mode, children }) {
     return () => entrance.cancel();
   }, [pathname]);
   return (
-    <div className="workspace" data-compact={compact}>
+    <div className="workspace" data-density={density} data-compact={compact}>
       <aside className="rail">
         <Link to="/" className="wordmark" aria-label="田水智联">
           <Leaf size={36} />
@@ -121,7 +123,11 @@ export default function AppLayout({ mode, children }) {
           田水智联
         </Link>
         <span className="workspace-area">
-          {pathname==="/research" ? "试验管理" : pathname==="/settings" ? "系统设置" : pathname === "/devices" ? (
+          {pathname === "/research" ? (
+            "试验管理"
+          ) : pathname === "/settings" ? (
+            "系统设置"
+          ) : pathname === "/devices" ? (
             <>
               <Monitor size={20} />
               设备管理
@@ -138,7 +144,7 @@ export default function AppLayout({ mode, children }) {
           {pathname === "/monitor" && (
             <span className="refresh-rate">
               <RefreshCw size={17} />
-              自动刷新 · 5 秒
+              自动刷新 · {refresh} 秒
             </span>
           )}
           {demo && (

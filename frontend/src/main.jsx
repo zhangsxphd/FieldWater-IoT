@@ -10,12 +10,13 @@ import Equipment from "./pages/Equipment.jsx";
 import DeviceDetail from "./pages/DeviceDetail.jsx";
 import DataWorkspace from "./pages/DataWorkspace.jsx";
 import Maintenance from "./pages/Maintenance.jsx";
-import { Alarms, Settings as SettingsPage } from "./pages/Operations.jsx";
+import { Alarms } from "./pages/Operations.jsx";
 import { Empty, RuntimeMode, State, useData } from "./shared.jsx";
 import "./style.css";
 import "./styles/workspace.css";
 import "./styles/instruments.css";
 import "./styles/motion.css";
+const SettingsPage = React.lazy(() => import("./pages/Settings.jsx"));
 const Research = React.lazy(() => import("./pages/Research.jsx"));
 const FieldMap = React.lazy(() => import("./map/FieldMap.jsx"));
 function App() {
@@ -52,7 +53,7 @@ function Workspace({ mode }) {
             <Route path="/diagnostics" element={<Maintenance />} />
             <Route path="/maintenance/:section" element={<Maintenance />} />
             <Route path="/alarms" element={<Alarms />} />
-            <Route path="/settings" element={<SettingsPage />} />
+            <Route path="/settings" element={<React.Suspense fallback={<p>加载系统设置…</p>}><SettingsPage /></React.Suspense>} />
             <Route
               path="*"
               element={

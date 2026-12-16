@@ -1,3 +1,4 @@
+import { usePreferences } from "../preferences.js";
 import { displayReading } from "../labels.js";
 import React, { useContext, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
@@ -177,12 +178,21 @@ export default function DataWorkspace({ mode }) {
   const [params, setParams] = useSearchParams();
   const demo = useContext(RuntimeMode) === "demo";
   const live = mode === "monitor";
+  const { basis, order, refresh } = usePreferences();
   const { filters: scope, to, search } = useScope();
-  const devices = useData(to(live ? "/dashboard/readings" : "/devices?history=1"), live ? 5000 : 30000, true);
+  const devices = useData(
+    to(live ? "/dashboard/readings" : "/devices?history=1"),
+    live ? Number(refresh) * 1000 : 30000,
+    true,
+  );
   const series = useData(live ? null : to("/telemetry/series"), 0);
   // One canonical, linkable query for records, statistics and both export formats.
   // Never carry a table offset or a chart's limit into a download.
-  const filters = { ...scope };
+  const filters = {
+    ...scope,
+    ...(basis === "measured_at" && { time_basis: basis }),
+    ...(order === "asc" && { order }),
+  };
   for (const k of ["sensor_id", "measurement_code", "unit", "time_basis", "from", "to", "order"])
     if (params.get(k)) filters[k] = params.get(k);
   const { sensor_id, measurement_code, unit, from, to: end } = filters;
@@ -222,7 +232,7 @@ export default function DataWorkspace({ mode }) {
           filters={filters}
           live={live}
           update={update}
-          reset={() => setParams({ time_basis: "received_at" })}
+          reset={() => setParams({ time_basis: basis, order })}
         />
         {invalid && (
           <p role="alert" className="error">
@@ -322,7 +332,8 @@ function Results({ filters, mode }) {
 }
 function Statistics({ filters }) {
   const stats = useData("/telemetry/statistics?" + query(filters), 0);
-  const display = (v) => (v == null ? "—" : displayReading(filters,v,n=>Number(n.toPrecision(7))) + " " + filters.unit);
+  const display = (v) =>
+    v == null ? "—" : displayReading(filters, v, (n) => Number(n.toPrecision(7))) + " " + filters.unit;
   return (
     <Panel title="完整查询范围统计">
       <State state={stats}>

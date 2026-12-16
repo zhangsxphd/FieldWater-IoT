@@ -1,3 +1,4 @@
+import { usePreferences } from "../preferences.js";
 import { useDismiss } from "../components/useDismiss.js";
 import { Link } from "react-router-dom";
 import { useScope } from "../layouts/Scope.jsx";
@@ -107,6 +108,7 @@ const narrow = window.matchMedia("(max-width: 1020px)");
 export default function Equipment({ gateway = false }) {
   const { catalog, filters, to, search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
+  const limit = Number(usePreferences().pageSize);
   const [keyword, find] = useState("");
   const [selectedType, choose] = useState("");
   const [status, filterStatus] = useState("");
@@ -123,14 +125,12 @@ export default function Equipment({ gateway = false }) {
     setPage(0);
     setFocus(undefined);
   }
+  const [params, setParams] = useSearchParams();
   useDismiss(
-    !gateway &&
-      !mobile &&
-      (focus != null || (focus === undefined && !!new URLSearchParams(window.location.search).get("focus"))),
+    !gateway && !mobile && (focus != null || (focus === undefined && params.has("focus"))),
     ".instrument-panel,.instrument-list tr",
     () => setFocus(null),
   );
-  const [params, setParams] = useSearchParams();
   const tab = gateway ? "gateways" : "sensors";
   const gateways = useData("/gateways", 30000, true);
   const sensors = useData(gateway ? null : to("/dashboard/readings"), 30000, true);
@@ -237,10 +237,10 @@ export default function Equipment({ gateway = false }) {
   const preferred = focus === undefined && page == null ? (params.get("focus") ?? undefined) : focus;
   const at = displayed.findIndex((r) => r.id === preferred);
   const current = Math.min(
-    page ?? Math.floor(Math.max(0, at) / 20),
-    Math.max(0, Math.ceil(displayed.length / 20) - 1),
+    page ?? Math.floor(Math.max(0, at) / limit),
+    Math.max(0, Math.ceil(displayed.length / limit) - 1),
   );
-  const shown = displayed.slice(current * 20, (current + 1) * 20);
+  const shown = displayed.slice(current * limit, (current + 1) * limit);
   const inspected = gateway ? null : shown.find((r) => r.id === preferred);
   const ownership = ["plot_id", "experiment_id", "site_id"].find((k) => filters[k]);
   const actions = (
@@ -683,7 +683,7 @@ export default function Equipment({ gateway = false }) {
                   )}
                   {!!shown.length && (
                     <Pagination
-                      data={{ total: displayed.length, limit: 20 }}
+                      data={{ total: displayed.length, limit }}
                       page={current}
                       setPage={(n) => {
                         setFocus(undefined);

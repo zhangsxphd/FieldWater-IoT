@@ -1,0 +1,57 @@
+.system-settings{
+ display:grid;grid-template-columns:minmax(0,1fr) clamp(240px,20vw,300px);gap:var(--gutter);align-items:start;
+}
+.settings-shell,.settings-summary{
+ min-width:0;border:1px solid var(--edge);border-radius:var(--radius);background:white;box-shadow:var(--shadow)
+}
+.workspace-main .settings-shell.panel {display:grid;padding:0;margin-bottom:0;grid-template-columns:clamp(162px,13vw,202px) minmax(0,1fr);min-height:min(680px,calc(100dvh - 114px))}
+.settings-menu {border-right:1px solid var(--edge);padding:16px 10px;display:flex;flex-direction:column;gap:6px}
+.settings-menu button {background:none;border:0;font-size:14px;color:#405369;text-align:left;justify-content:flex-start;padding:13px 10px;gap:9px;font-weight:550;white-space:nowrap}
+.settings-menu button[aria-pressed=true] {color:#006e43;background:#e1f7ed;font-weight:650}
+.settings-menu button:hover {background:#edf8f4;color:var(--brand)}
+.settings-menu button svg:last-child{margin-left:auto;opacity:0}
+.settings-menu button[aria-pressed=true] svg:last-child{opacity:1}
+.settings-body {padding:24px clamp(18px,2vw,34px);min-width:0;overflow-wrap:anywhere}
+.settings-body>h2,.settings-summary h3,.settings-body h3 {display:flex;align-items:center;gap:9px;margin:0;font-size:18px}
+.settings-body>h2 {padding-bottom:17px;border-bottom:1px solid var(--edge);margin-bottom:22px}
+.settings-summary h3 {border-bottom:1px solid var(--edge);padding-bottom:16px;font-size:16px}
+.settings-body>h2 svg,.settings-summary h3 svg,.settings-jump svg {color:var(--brand)}
+.settings-body h3 {margin:26px 0 14px;font-size:15px}
+.settings-body h3:before {content:"";background:var(--brand);height:15px;border-radius:2px;width:3px}
+.settings-summary {padding:20px}
+.settings-summary>a {display:inline-flex;gap:6px;align-items:center;margin-top:16px;font-size:14px}
+.preferences {border-bottom:1px solid var(--edge);padding-block:5px 24px;display:grid;gap:18px}
+.preferences label,.settings-choice {display:grid;align-items:center;grid-template-columns:150px minmax(0,360px);gap:14px;color:#405369;font-size:14px}
+.settings-choice {margin-bottom:18px}
+.preferences select,.preferences input,.settings-choice select {width:100%;min-width:0;height:40px}
+.preferences footer {display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:164px;margin-top:5px}
+.preferences [role=status] {color:var(--brand);font-size:13px}
+.settings-line,.settings-jump,.setting-tools {display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-block:14px;border-bottom:1px solid #edf1f5;color:#526577;font-size:14px}
+.settings-line b {margin-left:auto;text-align:right;color:var(--ink);font-weight:550}
+.settings-summary .settings-line {font-size:13px}
+.settings-line:last-child {border-bottom:none}
+.setting-tools {padding-top:0;justify-content:space-between}
+.settings-jump span {color:var(--muted);margin-left:auto}
+.settings-body>.panel,.settings-body>.panel:first-of-type {padding:0;box-shadow:none;border:none}
+.settings-body>.panel .panel-head:has(.lucide-scroll-text) {display:none}
+.system-settings .table-wrap {overflow-x:auto}
+.workspace[data-density=compact] .instrument-list :is(td,th) {padding-block:5px}
+@media(prefers-reduced-motion:no-preference){.settings-body {animation:fw-select 200ms ease-out}}
+@media(max-width:1280px){.system-settings{grid-template-columns:minmax(0,1fr)}.settings-shell{min-height:0}.settings-summary{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding:12px 16px}.settings-summary h3,.settings-summary .settings-line{padding:0;border:0}.settings-summary>a{margin:0 0 0 auto}}
+@media(max-width:850px){
+ .settings-shell{grid-template-columns:minmax(0,1fr)}
+ .settings-menu{flex-direction:row;overflow:auto;scrollbar-width:thin;border:0;border-bottom:1px solid var(--edge);padding:8px;gap:3px}
+ .settings-menu button{font-size:13px;padding:10px;gap:6px}
+ .settings-menu button svg:last-child{display:none}
+ .settings-body{padding:16px}
+}
+@media(max-width:600px){
+ .preferences label,.settings-choice{grid-template-columns:minmax(0,1fr);gap:7px}
+ .preferences footer{margin:0}
+ .settings-summary{display:block}
+ .settings-summary .settings-line{padding-block:8px}
+ .settings-summary>a{margin-top:8px}
+ .settings-jump {font-size:13px}
+ .settings-body>.panel .panel-head,.settings-body .instrument-actions {gap:10px}
+ .settings-body .setup-value {min-width:0}
+}
