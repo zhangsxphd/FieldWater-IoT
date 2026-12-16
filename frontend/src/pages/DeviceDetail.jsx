@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { MetricCard, FormDialog } from "../components/WorkspaceKit.jsx";
 import { PageTools } from "../layouts/AppLayout.jsx";
+import DeviceListingAction from "../components/DeviceListingAction.jsx";
 import Trend from "../components/Trend.jsx";
 import { Link } from "react-router-dom";
 import { MqttAccount } from "../components/AddInstrument.jsx";
@@ -80,7 +81,9 @@ function Device({ d, data }) {
   return (
     <div className="device-detail-page">
       <PageTools>
-        <Link to={"/devices?" + query({ focus: d.id })}>返回设备管理</Link>
+        <Link to={d.removed_from_list_at ? "/devices?list=removed" : "/devices?" + query({ focus: d.id })}>
+          返回设备管理
+        </Link>
         <Refresh onClick={data.reload} />
       </PageTools>
       <Panel>
@@ -108,8 +111,14 @@ function Device({ d, data }) {
             <Link className="secondary" to={"/monitor?" + sensor}>
               查看监测
             </Link>
+            <DeviceListingAction device={d} disabled={busy || !!data.error} onChange={data.reload} />
           </div>
         </div>
+        {d.removed_from_list_at && (
+          <p role="status" className="note">
+            已从设备列表移除，采集设置和历史数据保留。
+          </p>
+        )}
         {feedback?.error && (
           <p className="error" role="alert">
             {feedback.error}

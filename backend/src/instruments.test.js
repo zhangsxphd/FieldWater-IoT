@@ -27,8 +27,31 @@ async function setup(t, enroll, hosted = true, readFlowPassword, revoke) {
   const detail = async () => (await app.inject({ url: "/api/devices/TEST-FM", headers })).json();
   const remove = (payload = { imei: meter.imei, confirm: meter.imei.slice(-4) }, extra = {}) =>
     app.inject({ method: "DELETE", url: "/api/instruments/" + meter.id, payload, headers: { ...headers, ...extra } });
-  return { db, post, detail, remove };
+  const listing = (removed, extra = {}) => app.inject({
+    method: "PUT", url: "/api/devices/" + meter.id + "/listing", headers: { ...headers, ...extra },
+    payload: { gateway_id: meter.imei, removed },
+  });
+  return { db, post, detail, remove, listing };
 }
+
+test("list removal requires an authenticated same-origin operator and never withdraws MQTT access", async t => {
+  let revoked = 0;
+  const { db, post, detail, listing } = await setup(t, async () => "issued", true, undefined, async () => {
+    revoked++;
+    return "revoked";
+  });
+  assert.equal((await post()).statusCode, 201);
+  assert.equal((await listing(true, { cookie: "" })).statusCode, 401);
+  assert.equal((await listing(true, { origin: "" })).statusCode, 403);
+  assert.equal((await listing(true, { origin: "https://other.test" })).statusCode, 403);
+  const enrollment = db.prepare("SELECT * FROM mqtt_enrollments").get();
+  assert.equal((await listing(true)).statusCode, 200);
+  assert.ok((await detail()).removed_from_list_at);
+  assert.deepEqual(db.prepare("SELECT * FROM mqtt_enrollments").get(), enrollment);
+  assert.equal((await listing(false)).statusCode, 200);
+  assert.equal((await detail()).removed_from_list_at, null);
+  assert.equal(revoked, 0);
+});
 
 test("single meter registration requires explicit hosted login, origin and template, issues once without seeding telemetry", async t => {
   const secret = randomBytes(24).toString("hex");

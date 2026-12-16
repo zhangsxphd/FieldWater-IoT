@@ -185,6 +185,27 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     })();
     return { id: old.id };
   });
+  app.put("/api/devices/:id/listing", async req => {
+    if (publicOrigin && req.headers.origin !== publicOrigin) fail("请从本站操作", 403);
+    const { gateway_id, removed } = objectBody(req.body);
+    if (typeof removed !== "boolean" || typeof gateway_id !== "string" || Object.keys(req.body).length !== 2)
+      fail("请核对仪器、网关和列表操作");
+    return db.transaction(() => {
+      const row = db.prepare("SELECT id,gateway_id,removed_from_list_at FROM sensors WHERE id=?").get(req.params.id);
+      if (!row) fail("仪器不存在", 404);
+      if (row.gateway_id !== gateway_id) fail("网关绑定已改变，请刷新后重新选择", 409);
+      if (Boolean(row.removed_from_list_at) === removed) return row;
+      const occurredAt = new Date().toISOString();
+      const after = { ...row, removed_from_list_at: removed ? occurredAt : null };
+      db.prepare("UPDATE sensors SET removed_from_list_at=? WHERE id=?").run(after.removed_from_list_at, row.id);
+      recordAudit(db, {
+        action: removed ? "remove_from_list" : "restore_to_list", entityType: "sensor", entityId: row.id,
+        source: "PUT /api/devices/:id/listing", actor: publicOrigin ? "field_admin" : "local_operator",
+        occurredAt, before: row, after,
+      });
+      return after;
+    }).immediate();
+  });
   const readOverview = db.transaction(q => overview(db, q, now(), amap));
   const readField = db.transaction(experiment => fieldOverview(db, experiment, now()));
   for (const route of ["/api/dashboard/overview", "/api/dashboard/field"]) {

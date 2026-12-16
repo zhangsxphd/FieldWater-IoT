@@ -6,6 +6,7 @@ import { useScope } from "../layouts/Scope.jsx";
 import { metricTitle, Reading } from "./LiveReadings.jsx";
 import { readCode, readInstrument } from "./instrumentRead.js";
 import { DetailDrawer } from "./WorkspaceKit.jsx";
+import DeviceListingAction from "./DeviceListingAction.jsx";
 import Trend from "./Trend.jsx";
 
 const icons = { electromagnetic_flow: Gauge, rainfall: CloudRain, water_level: Waves };
@@ -103,7 +104,7 @@ function DayTrend({ filters }) {
   );
 }
 
-export default function InstrumentPanel({ row, gateway, close, edit, remove, reload, mobile, stale }) {
+export default function InstrumentPanel({ row, gateway, close, edit, listingChanged, reload, mobile, stale }) {
   const mode = useContext(RuntimeMode);
   const hosted = mode === "hosted";
   const { filters } = useScope();
@@ -161,7 +162,9 @@ export default function InstrumentPanel({ row, gateway, close, edit, remove, rel
           <TrendingUp size={17} />
           历史趋势
         </Link>
+        <DeviceListingAction device={row} disabled={stale || feedback?.busy} onChange={listingChanged} />
       </div>
+      {row.removed_from_list_at && <p className="note">已从设备列表移除 · 采集配置保留</p>}
       {stale && <p role="alert">刷新失败，显示上次结果。</p>}
       {feedback?.error && (
         <p role="alert" className="error">
@@ -261,11 +264,6 @@ export default function InstrumentPanel({ row, gateway, close, edit, remove, rel
         <Link to={"/monitor?" + query(selection)}>监测</Link>
         <Link to={"/diagnostics?" + query({ sensor_id: id })}>接收记录</Link>
         <Link to={detail}>完整详情</Link>
-        {hosted && row.flow && (
-          <button className="link withdraw-button" onClick={remove}>
-            删除
-          </button>
-        )}
       </footer>
     </div>
   );

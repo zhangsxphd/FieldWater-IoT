@@ -600,6 +600,8 @@ function AuditLog() {
                             resolve: "恢复告警",
                             note: "追加备注",
                             assign_site: "关联基地",
+                            remove_from_list: "移出设备列表",
+                            restore_to_list: "恢复至设备列表",
                           }[r.action] || r.action}
                         </td>
                         <td>

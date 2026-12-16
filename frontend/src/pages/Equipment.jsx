@@ -107,7 +107,7 @@ export default function Equipment({ gateway = false }) {
   const { catalog, filters, to, search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
   const [keyword, find] = useState("");
-  const [category, choose] = useState("");
+  const [selectedType, choose] = useState("");
   const [status, filterStatus] = useState("");
   const [installation, installed] = useState("");
   const [page, setPage] = useState(null);
@@ -188,7 +188,23 @@ export default function Equipment({ gateway = false }) {
       setSaving(false);
     }
   }
-  const rows = data.data || [];
+  const all = data.data || [];
+  const active = all.filter((row) => !row.removed_from_list_at);
+  const removed = all.filter((row) => row.removed_from_list_at);
+  const archived =
+    !gateway &&
+    (params.get("list") === "removed" || removed.some((row) => row.id === params.get("focus")));
+  const rows = archived ? removed : active;
+  const category = archived ? "" : selectedType;
+  function switchList(showRemoved) {
+    clearNotice();
+    firstPage();
+    find("");
+    filterStatus("");
+    installed("");
+    choose("");
+    setParams(query({ ...filters, list: showRemoved ? "removed" : null }));
+  }
   const displayed = rows.filter(
     (r) =>
       (gateway || !params.get("gateway_id") || r.gateway_id === params.get("gateway_id")) &&
@@ -402,7 +418,7 @@ export default function Equipment({ gateway = false }) {
                 icon={Monitor}
                 label="仪器总数"
                 tone="forest"
-                value={data.data?.length ?? "—"}
+                value={data.data ? active.length : "—"}
                 unit="台"
                 onClick={reset}
               />
@@ -410,9 +426,10 @@ export default function Equipment({ gateway = false }) {
                 icon={Wifi}
                 label="通信在线"
                 tone="green"
-                value={data.data?.filter((r) => r.gateway_status === "online").length ?? "—"}
+                value={data.data ? active.filter((r) => r.gateway_status === "online").length : "—"}
                 unit="台"
                 onClick={() => {
+                  if (archived) switchList(false);
                   filterStatus("online");
                   firstPage();
                 }}
@@ -421,7 +438,7 @@ export default function Equipment({ gateway = false }) {
                 icon={Wrench}
                 label="未安装"
                 tone="neutral"
-                value={data.data?.filter((r) => !r.installation).length ?? "—"}
+                value={data.data ? active.filter((r) => !r.installation).length : "—"}
                 unit="台"
                 onClick={() => {
                   reset();
@@ -440,17 +457,21 @@ export default function Equipment({ gateway = false }) {
                   return (
                     <button
                       key={key}
-                      aria-pressed={category === key}
+                      aria-pressed={!archived && category === key}
                       onClick={() => {
+                        if (archived) switchList(false);
                         choose(key);
                         firstPage();
                       }}
                     >
                       {label}
-                      <small>{data.data ? rows.filter((r) => !key || r.type === key).length : "—"}</small>
+                      <small>{data.data ? active.filter((r) => !key || r.type === key).length : "—"}</small>
                     </button>
                   );
                 })}
+                <button className="removed-tab" aria-pressed={archived} onClick={() => switchList(true)}>
+                  已移除 <small>{data.data ? removed.length : "—"}</small>
+                </button>
               </div>
             )}
             <div className="filters inventory-filter">
@@ -599,7 +620,7 @@ export default function Equipment({ gateway = false }) {
                                           setRemoval({ id: r.flow_sensor, imei: r.id });
                                         }}
                                       >
-                                        删除
+                                        撤销开户
                                       </button>
                                     )}
                                     <Link to={"/diagnostics?gateway_id=" + encodeURIComponent(r.id)}>
@@ -615,6 +636,8 @@ export default function Equipment({ gateway = false }) {
                     )
                   ) : keyword || category || status || installation || params.has("gateway_id") ? (
                     <Empty>没有匹配的设备</Empty>
+                  ) : archived ? (
+                    <Empty>暂无已移除的设备</Empty>
                   ) : search ? (
                     <Empty to="/research" action="查看安装记录">
                       范围内暂无在用设备
@@ -661,9 +684,22 @@ export default function Equipment({ gateway = false }) {
               if (mobile) setFocus(null);
               setEditor(inspected);
             }}
-            remove={() => {
+            listingChanged={(result) => {
               clearNotice();
-              setRemoval({ id: inspected.id, imei: inspected.gateway_id });
+              const removing = !!result.removed_from_list_at;
+              setNotice(
+                removing ? "已将 " + result.id + " 移至“已移除”，采集不受影响。" : "已恢复设备 " + result.id,
+              );
+              setFocus(null);
+              setParams(
+                query({
+                  ...filters,
+                  gateway_id: params.get("gateway_id"),
+                  list: removing ? null : "removed",
+                }),
+                { replace: true },
+              );
+              sensors.reload();
             }}
           />
         )}

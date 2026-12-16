@@ -107,6 +107,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 
 - `GET/POST /api/gateways`、`GET/PUT /api/gateways/:id`：独立网关登记、修改、状态及关联仪器。
 - `GET /api/devices`、`GET /api/sensors`、`POST /api/devices`、`PUT /api/devices/:id`：传感器及其独立数据状态。
+- `PUT /api/devices/:id/listing` 核对 `gateway_id`，按布尔值 `removed` 移出设备列表或恢复。正式站须登录且请求同源。
 - `GET /api/dashboard/summary`：嵌套的 `gateways`、`sensors` 统计及最后有效数据接收时间。
 - `GET /api/telemetry/series`：有效测量中已有的设备/指标/单位组合；不自动发明指标。
 - `GET /api/telemetry/latest`：按传感器、指标和单位分别返回最新有效记录。
@@ -184,3 +185,7 @@ API 返回 `gateway_status`、`data_status`、`last_valid_at`、`last_valid_rece
 ### 迁移 17 · DTU 重启与雨量记录
 
 `dtu_commands.snapshot_raw_id` 保留重启前已提交的累计雨量原文，`raw_id` 保留管理回执，`automatic` 标识计划执行。旧命令与报文保持原样。`rain_restart_plans` 按单台网关和对应仪器保存服务器计划、下次到期时间、上次尝试和结果，默认无计划。任务间的采集序号与设备管理序号独立，详见[雨量任务](MQTT_PROTOCOL.md#雨量计专用任务-fwr2)。
+
+### 迁移 18 · 设备列表可见性
+
+`sensors.removed_from_list_at` 默认为空，已有仪器全部可见。移除时记录操作时间，恢复时清空。每次变更和对应的 `operation_audit` 在同一事务内提交，重复提交同一状态不会新增审计。仪器查询接口仍返回所有仪器，设备管理按这个字段区分在列与已移除。接入、轮询和测量查询均不使用此字段。

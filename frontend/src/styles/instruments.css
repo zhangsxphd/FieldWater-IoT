@@ -60,7 +60,24 @@
 .instrument-info dt {color:var(--muted)}
 .instrument-info dd {margin:0}
 .instrument-body footer {display:flex;align-items:center;justify-content:space-evenly;gap:6px;border-top:1px solid var(--edge);margin-top:18px;padding:14px 0 2px;font-weight:600}
-.instrument-body footer .withdraw-button {color:#ad3931;font-weight:500}
+.inventory-tabs .removed-tab {margin-left:auto}
+.workspace-main .list-remove {color:#a53329;border:1px solid #f0d6d2;background:#fffafa;font-size:13px}
+.workspace-main .list-remove:hover:enabled {background:#fff1ee;border-color:#dc9b92}
+.instrument-body .row-actions {gap:8px}
+.instrument-body .row-actions button {padding:8px 9px;font-size:13px}
+.instrument-body .list-remove {margin-left:auto}
+.instrument-body .equipment-dialog {width:min(440px,calc(100% - 28px))}
+@media(max-width:1160px) {
+  .inventory-tabs {justify-content:space-between;gap:4px}
+  .inventory-tabs .removed-tab {margin-left:0}
+}
+@media(max-width:510px) {
+  .inventory-tabs small {display:none}
+  .inventory-tabs button {font-size:13px}
+}
+@media(max-width:360px) {
+  .inventory-tabs button {font-size:12px}
+}
 @media(max-width:1280px) {
   .instrument-list .link svg,.inventory-filter button svg {display:none}
   .workspace-main .instrument-list :is(td,th) {padding:9px 6px}

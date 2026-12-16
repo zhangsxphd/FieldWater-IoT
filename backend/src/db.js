@@ -198,6 +198,8 @@ const migrations = [
       due_at TEXT NOT NULL, last_attempt TEXT, outcome TEXT
     );
   `),
+  // List visibility is independent of enrollment, polling and observation ownership.
+  (db) => db.exec("ALTER TABLE sensors ADD COLUMN removed_from_list_at TEXT"),
 ];
 
 export function openDatabase(file) {
