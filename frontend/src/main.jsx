@@ -15,6 +15,7 @@ import { Empty, RuntimeMode, State, useData } from "./shared.jsx";
 import "./style.css";
 import "./styles/workspace.css";
 import "./styles/instruments.css";
+import "./styles/motion.css";
 const Research = React.lazy(() => import("./pages/Research.jsx"));
 const FieldMap = React.lazy(() => import("./map/FieldMap.jsx"));
 function App() {

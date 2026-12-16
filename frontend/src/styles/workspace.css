@@ -6,7 +6,7 @@
   font-size:clamp(14px,.91vw,16px);font-variant-numeric:tabular-nums;
 }
 .workspace[data-compact=true] {--rail:68px}
-.rail {position:fixed;inset:0 auto 0 0;z-index:5;width:var(--rail);background:linear-gradient(165deg,#041c35,#082946 52%,#051c33);overflow:auto}
+.rail {position:fixed;inset:0 auto 0 0;z-index:5;width:var(--rail);background:linear-gradient(165deg,#085941,#034936 50%,#053a30);overflow:auto;overflow-x:hidden}
 .wordmark,.rail nav a,.workspace-tools,.account,.account a,.operator,.mobile-brand,.heading-actions,
 .workspace-area,.refresh-rate,.scope-bar,.kpi,.detail-drawer header,.space-options,.device-banner,.type-cell,.search-box,.trial-actions,.info-row {
   display:flex;align-items:center
@@ -15,8 +15,9 @@
 .wordmark svg {color:white;flex:none;stroke-width:1.8}
 .wordmark small {display:block;font-size:14px;font-weight:500;letter-spacing:.2px;margin-top:4px;color:#f2fffb}
 .rail nav {display:grid;gap:5px;padding:17px 11px}
-.rail nav a {color:#e5effa;gap:14px;height:48px;padding:0 17px;border-radius:10px;font-weight:550;font-size:16px;white-space:nowrap}
-.rail nav a.active {color:white;background:linear-gradient(110deg,#009552,#00a561);font-weight:650;box-shadow:inset 4px 0 #46e7b3}
+.rail nav a {color:#e2f6ed;gap:14px;height:48px;padding:0 17px;border-radius:10px;font-weight:550;font-size:16px;white-space:nowrap}
+.rail nav a.active {color:#064631;background:#d1f8df;font-weight:650;box-shadow:inset 4px 0 #59dc98,0 3px 10px #002c221c}
+.rail nav svg {flex:none}
 .rail nav a:not(.active):hover {background:#ffffff18}
 .rail nav small,.mobile-brand {display:none}
 .maintenance {margin-top:16px;position:relative}
@@ -26,8 +27,21 @@
 .workspace-tools button {padding:7px}
 .workspace-tools button:hover,.kpi:is(a,button):hover {background:#f5fffb}
 .account {margin-left:auto;gap:20px;flex-shrink:0}
-.account .operator,.account a[title] {border-left:1px solid var(--edge);padding-left:22px}
-.workspace-area {font-size:17px;font-weight:650;gap:10px;overflow-wrap:anywhere}
+.account .operator,.account a[aria-label="查看待处理告警"] {border-left:1px solid var(--edge);padding-left:22px}
+.workspace-area {font-size:17px;font-weight:650;gap:10px;min-width:0;white-space:nowrap;overflow:hidden}
+.workspace-area svg {flex:none}
+.page-tools:not(:empty),.live-tools {display:flex;align-items:center;gap:10px;flex:none}
+.page-tools:empty {display:none}
+.page-tools:not(:empty) {margin-left:auto}
+.page-tools:not(:empty)+.account {margin-left:6px}
+.page-tools button,.page-tools a,.live-tools .refresh-control {color:var(--brand);font-weight:550;font-size:14px}
+.page-tools button {padding:8px 11px;border-radius:8px}
+.page-tools .refresh-control,.live-tools .refresh-control {background:#eef8f3;border:1px solid #d5ecdf}
+.page-tools .primary {background:var(--brand);color:white}
+.page-tools .primary:hover {background:#006539}
+.live-tools {flex-wrap:wrap;max-width:100%}
+.live-tools .refresh-control {padding:7px 10px}
+.device-detail-page {max-width:1216px;margin-inline:auto}
 .workspace-main {margin-left:var(--rail);padding:16px clamp(16px,1.5vw,28px) 36px;min-width:0}
 .heading-actions>h2 {font-size:clamp(19px,1.7vw,26px);margin:0 auto 0 0}
 .heading-actions {gap:12px;justify-content:flex-end;flex-wrap:wrap;margin-bottom:var(--gutter)}
@@ -225,7 +239,7 @@ body:has(dialog[open]) {overflow:hidden}
   .metrics-strip .kpi-icon {display:none}
   .kpi strong {font-size:21px}
   .account {gap:10px}
-  .account button span,.refresh-rate {display:none}
+  .account button span,.refresh-rate,.snapshot-time {display:none}
   .workspace-main .metrics-strip .kpi {justify-content:center;text-align:center;font-size:13px}
   .workspace-main .choice-tabs>* {padding:9px 14px;font-size:14px;gap:6px}
   .workspace-main .live-rows {max-height:500px}
@@ -242,7 +256,7 @@ body:has(dialog[open]) {overflow:hidden}
   .workspace-tools.top {flex-wrap:wrap;gap:7px;padding:8px 12px;height:auto;min-height:48px}
   .mobile-brand {display:flex;font-weight:700;color:#00594f;font-size:15px}
   .account {font-size:11px;gap:9px}
-  .account a[title] {padding-left:8px}
+  .account a[aria-label="查看待处理告警"] {padding-left:8px}
   .account button {padding:4px}
   .scope-bar {gap:6px;flex-wrap:wrap}
   .scope-bar select {font-size:13px;flex:1;padding:7px 3px}
@@ -409,4 +423,30 @@ body:has(dialog[open]) {overflow:hidden}
   .trial-actions>* {padding:8px 4px;font-size:13px}
   .trial-actions select {flex:1.3}
   .trial-actions .primary {white-space:nowrap}
+}
+
+/* Keep quick actions in the existing header, including at phone widths. */
+@media(max-width:1060px) {
+  .page-tools .snapshot-time {display:none}
+}
+@media(max-width:760px) {
+  .workspace-tools.top {flex-wrap:nowrap}
+  .page-tools:not(:empty) {gap:6px}
+  .page-tools .refresh-control span,.return-platform span {display:none}
+  .page-tools button,.page-tools a {font-size:13px}
+  .page-tools button {min-height:33px;padding:6px 8px}
+  .page-tools:not(:empty)+.account {margin-left:0}
+  .workspace-tools .return-platform {font-size:16px;color:var(--brand)}
+  .live-tools .refresh-control {font-size:13px;padding:6px}
+}
+@media(max-width:385px) {
+  .workspace-tools.top {padding-inline:8px;gap:5px}
+  .page-tools .primary span {display:none}
+  .mobile-brand svg {display:none}
+  .account {gap:6px}
+}
+@media(max-width:340px) {
+  .workspace-tools .mobile-brand {display:none}
+  .page-tools:not(:empty) {margin-left:0}
+  .page-tools:not(:empty)+.account {margin-left:auto}
 }

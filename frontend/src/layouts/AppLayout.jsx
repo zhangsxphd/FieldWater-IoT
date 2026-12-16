@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import {
   Activity,
@@ -22,6 +23,14 @@ import {
 } from "lucide-react";
 import { post } from "../shared.jsx";
 import { useScope } from "./Scope.jsx";
+
+const ToolSlot = React.createContext(null);
+
+// Keep the actions with the page that owns its data, including during navigation.
+export function PageTools({ children }) {
+  const slot = React.useContext(ToolSlot);
+  return slot && createPortal(children, slot);
+}
 
 export const monitorTabs = [
   ["/monitor", "实时监测", Activity],
@@ -51,6 +60,8 @@ export default function AppLayout({ mode, children }) {
   const { pathname, search } = useLocation();
   const { catalog } = useScope();
   const [compact, toggle] = useState(false);
+  const [tools, setTools] = useState(null);
+  const main = React.useRef(null);
   const demo = mode === "demo";
   const monitoring = monitorTabs.some(([url]) => url === pathname);
   const current = monitoring
@@ -64,6 +75,12 @@ export default function AppLayout({ mode, children }) {
   }, [demo]);
   useEffect(() => {
     window.scrollTo(0, 0);
+    if (!window.matchMedia("(prefers-reduced-motion: no-preference)").matches) return;
+    const entrance = main.current.animate([{ opacity: 0.68 }, { opacity: 1 }], {
+      duration: 200,
+      easing: "ease-out",
+    });
+    return () => entrance.cancel();
   }, [pathname]);
   return (
     <div className="workspace" data-compact={compact}>
@@ -104,11 +121,21 @@ export default function AppLayout({ mode, children }) {
           田水智联
         </Link>
         <span className="workspace-area">
-          <Landmark size={21} />
-          {sites?.length === 1 ? sites[0].name : "田间监测平台"}
+          {pathname === "/devices" ? (
+            <>
+              <Monitor size={20} />
+              设备管理
+            </>
+          ) : (
+            <>
+              <Landmark size={21} />
+              {sites?.length === 1 ? sites[0].name : "田间监测平台"}
+            </>
+          )}
         </span>
+        <div className="page-tools" ref={setTools} />
         <div className="account">
-          {["/", "/monitor"].includes(pathname) && (
+          {pathname === "/monitor" && (
             <span className="refresh-rate">
               <RefreshCw size={17} />
               自动刷新 · 5 秒
@@ -117,7 +144,14 @@ export default function AppLayout({ mode, children }) {
           {demo && (
             <>
               <span className="demo-badge">演示模式</span>
-              <a href="http://127.0.0.1:5181/">返回正式平台 ↗</a>
+              <a
+                className="return-platform"
+                aria-label="返回正式平台"
+                title="返回正式平台"
+                href="http://127.0.0.1:5181/"
+              >
+                <span>返回正式平台</span> ↗
+              </a>
             </>
           )}
           <Link to="/alarms" title="待处理告警" aria-label="查看待处理告警">
@@ -144,7 +178,11 @@ export default function AppLayout({ mode, children }) {
           )}
         </div>
       </header>
-      <main className="workspace-main">{children}</main>
+      <ToolSlot.Provider value={tools}>
+        <main className="workspace-main" ref={main}>
+          {children}
+        </main>
+      </ToolSlot.Provider>
     </div>
   );
 }

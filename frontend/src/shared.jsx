@@ -120,11 +120,20 @@ export function Pagination({ data, page, setPage }) {
     </div>
   );
 }
-export function Refresh({ onClick }) {
+export function Refresh({ onClick, label = "刷新", disabled, title }) {
+  function refresh(event) {
+    if (window.matchMedia("(prefers-reduced-motion: no-preference)").matches) {
+      event.currentTarget.querySelector("svg").animate(
+        [{ transform: "rotate(0deg)" }, { transform: "rotate(360deg)" }],
+        { duration: 480, easing: "cubic-bezier(.22,.75,.24,1)" },
+      );
+    }
+    onClick();
+  }
   return (
-    <button onClick={onClick}>
-      <RefreshCw size={15} />
-      刷新
+    <button type="button" className="refresh-control" onClick={refresh} aria-label={label} title={title || label} disabled={disabled}>
+      <RefreshCw size={16} />
+      <span>{label}</span>
     </button>
   );
 }

@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { useScope } from "../layouts/Scope.jsx";
+import { PageTools } from "../layouts/AppLayout.jsx";
 import { FormDialog, MetricCard } from "../components/WorkspaceKit.jsx";
 import { displayName } from "../labels.js";
 import AddInstrument, { MqttAccount } from "../components/AddInstrument.jsx";
@@ -223,6 +224,7 @@ export default function Equipment({ gateway = false }) {
       <Refresh onClick={data.reload} />
       <button
         className="primary"
+        aria-label={gateway ? "登记网关" : "添加仪器"}
         onClick={() => {
           clearNotice();
           if (gateway) setEditor({});
@@ -233,7 +235,7 @@ export default function Equipment({ gateway = false }) {
         }}
       >
         <Plus size={18} />
-        {gateway ? "登记网关" : "添加仪器"}
+        <span>{gateway ? "登记网关" : "添加仪器"}</span>
       </button>
     </>
   );
@@ -248,10 +250,7 @@ export default function Equipment({ gateway = false }) {
           </div>
         </div>
       ) : (
-        <div className="heading-actions">
-          <h2>设备管理</h2>
-          {actions}
-        </div>
+        <PageTools>{actions}</PageTools>
       )}
       {adding && (
         <AddInstrument

@@ -3,7 +3,7 @@ import { useScope } from "../layouts/Scope.jsx";
 import React, { useContext, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Activity, CloudRain, Gauge, Waves } from "lucide-react";
-import { Panel, RuntimeMode, Status, fmt, query, types } from "../shared.jsx";
+import { Panel, RuntimeMode, Status, fmt, query, types, Refresh } from "../shared.jsx";
 import { RainVoltage } from "./RainPanel.jsx";
 import "./live-readings.css";
 import { readCode, readInstrument } from "./instrumentRead.js";
@@ -127,70 +127,72 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
         </>
       }
       extra={
-        schedule && (
-          <Link to={"/maintenance/mqtt?group=" + (rainLink ? "rain" : "flow")}>
-            {rainLink ? "雨量计整组" : "流量计整组"}
-            {schedule.interval_minutes ? "每 " + schedule.interval_minutes + " 分钟采集" : "采集设置"} →
-          </Link>
-        )
+        <div className="live-tools">
+          {schedule && (
+            <Link to={"/maintenance/mqtt?group=" + (rainLink ? "rain" : "flow")}>
+              {rainLink ? "雨量计整组" : "流量计整组"}
+              {schedule.interval_minutes ? "每 " + schedule.interval_minutes + " 分钟采集" : "采集设置"} →
+            </Link>
+          )}
+          <Refresh label="刷新列表" disabled={busy} onClick={reload} />
+        </div>
       }
     >
-      <div className="filters live-filters">
-        {!compact && (
-          <>
-            <label>
-              仪器
-              <select
-                aria-label="选择仪器"
-                disabled={busy}
-                value={sensor}
-                onChange={(e) => pick(rows.find((r) => r.id === e.target.value))}
-              >
-                <option value="">全部仪器</option>
-                {rows.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {instrument(r)}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              指标及单位
-              <select
-                aria-label="选择指标"
-                disabled={busy}
-                value={chosen}
-                onChange={(e) => change(sensor, e.target.value)}
-              >
-                <option value="">全部指标</option>
-                {[...options].map(([key, m]) => (
-                  <option key={key} value={key}>
-                    {metricTitle(m)} ({m.unit})
-                  </option>
-                ))}
-              </select>
-            </label>
-          </>
-        )}
-        {direct && (
-          <button
-            type="button"
-            className="primary"
-            disabled={busy || stale || !visible.length}
-            onClick={read}
-          >
-            {busy ? "正在读表…" : "立即读取"}
-          </button>
-        )}
-        <button type="button" className={direct ? "" : "primary"} disabled={busy} onClick={reload}>
-          刷新列表
-        </button>
-        {(sensor || chosen) && (
-          <button type="button" disabled={busy} onClick={() => change("", "")}>
-            查看全部
-          </button>
-        )}
-      </div>
+      {(!compact || direct || sensor || chosen) && (
+        <div className="filters live-filters">
+          {!compact && (
+            <>
+              <label>
+                仪器
+                <select
+                  aria-label="选择仪器"
+                  disabled={busy}
+                  value={sensor}
+                  onChange={(e) => pick(rows.find((r) => r.id === e.target.value))}
+                >
+                  <option value="">全部仪器</option>
+                  {rows.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {instrument(r)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                指标及单位
+                <select
+                  aria-label="选择指标"
+                  disabled={busy}
+                  value={chosen}
+                  onChange={(e) => change(sensor, e.target.value)}
+                >
+                  <option value="">全部指标</option>
+                  {[...options].map(([key, m]) => (
+                    <option key={key} value={key}>
+                      {metricTitle(m)} ({m.unit})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+          {direct && (
+            <button
+              type="button"
+              className="primary"
+              disabled={busy || stale || !visible.length}
+              onClick={read}
+            >
+              {busy ? "正在读表…" : "立即读取"}
+            </button>
+          )}
+          {(sensor || chosen) && (
+            <button type="button" disabled={busy} onClick={() => change("", "")}>
+              查看全部
+            </button>
+          )}
+        </div>
+      )}
       {stale && <p className="scope-warning">刷新中断，以下为上次结果。</p>}
       <div className="live-note" role="status">
         {feedback?.error ? (

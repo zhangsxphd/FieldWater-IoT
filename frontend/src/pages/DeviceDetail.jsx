@@ -14,6 +14,7 @@ import {
   CloudRain,
 } from "lucide-react";
 import { MetricCard, FormDialog } from "../components/WorkspaceKit.jsx";
+import { PageTools } from "../layouts/AppLayout.jsx";
 import Trend from "../components/Trend.jsx";
 import { Link } from "react-router-dom";
 import { MqttAccount } from "../components/AddInstrument.jsx";
@@ -77,10 +78,11 @@ function Device({ d, data }) {
     }
   }
   return (
-    <>
-      <div className="heading-actions">
+    <div className="device-detail-page">
+      <PageTools>
         <Link to={"/devices?" + query({ focus: d.id })}>返回设备管理</Link>
-      </div>
+        <Refresh onClick={data.reload} />
+      </PageTools>
       <Panel>
         <div className="device-banner">
           <span className="kpi-icon forest">
@@ -106,7 +108,6 @@ function Device({ d, data }) {
             <Link className="secondary" to={"/monitor?" + sensor}>
               查看监测
             </Link>
-            <Refresh onClick={data.reload} />
           </div>
         </div>
         {feedback?.error && (
@@ -335,7 +336,7 @@ function Device({ d, data }) {
           )}
         </>
       )}
-    </>
+    </div>
   );
 }
 

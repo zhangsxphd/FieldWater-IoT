@@ -1,6 +1,7 @@
 import React, { useContext, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import { TrendingUp, Bell, CircleCheck, Map, RefreshCw, Server, Wifi } from "lucide-react";
+import { TrendingUp, Bell, CircleCheck, Map, Server, Wifi } from "lucide-react";
+import { PageTools } from "../layouts/AppLayout.jsx";
 import FieldBoard from "../components/FieldBoard.jsx";
 import LiveReadings, { metricTitle } from "../components/LiveReadings.jsx";
 import Trend from "../components/Trend.jsx";
@@ -8,7 +9,7 @@ import { MetricCard, DetailDrawer } from "../components/WorkspaceKit.jsx";
 import { useFieldSnapshot } from "../components/useFieldSnapshot.js";
 import { Link } from "react-router-dom";
 import { useScope } from "../layouts/Scope.jsx";
-import { useData, State, Panel, Empty, Status, fmt, RuntimeMode, query } from "../shared.jsx";
+import { useData, State, Panel, Empty, Status, fmt, RuntimeMode, query, Refresh } from "../shared.jsx";
 
 function Metrics({ data }) {
   const [drawer, show] = useState(null);
@@ -342,16 +343,13 @@ export default function Overview() {
   const space = <Space field={field} demo={demo} key={search} />;
   return (
     <div className="overview" key={search}>
-      <div className="heading-actions">
+      <PageTools>
         {search && <button onClick={() => change({})}>查看全平台</button>}
-        <span className="snapshot-time">
-          {error ? "上次更新" : "更新于"} {fmt(data.at)}
+        <span className="snapshot-time" title={fmt(data.at)}>
+          {error ? "上次更新" : "每 5 秒刷新 · 更新于"} {fmt(data.at)}
         </span>
-        <button onClick={field.reload} aria-label="刷新">
-          <RefreshCw size={15} />
-          刷新
-        </button>
-      </div>
+        <Refresh onClick={field.reload} title={"刷新 · 上次更新 " + fmt(data.at)} />
+      </PageTools>
       {error &&
         (!data.map ||
           (data.scope.plot_id && !data.map.items.some((i) => i.plot_id === data.scope.plot_id))) && (

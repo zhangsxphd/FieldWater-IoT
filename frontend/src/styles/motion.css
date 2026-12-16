@@ -1,0 +1,34 @@
+/* Motion only follows interaction or a change of view, never a telemetry value. */
+@media (prefers-reduced-motion:no-preference) {
+  .workspace {
+    --settle:cubic-bezier(.2,.75,.22,1);
+    --feedback:160ms var(--settle);
+  }
+  .workspace :where(button:not(.station-pin),a,select,input,textarea,tbody tr,.station-row,.live-row) {
+    transition:background-color var(--feedback),border-color var(--feedback),box-shadow var(--feedback),
+      color var(--feedback),opacity var(--feedback),translate var(--feedback),scale var(--feedback);
+  }
+  .workspace :is(button:enabled:not(.station-pin),.secondary):active {scale:.975}
+  .workspace .rail nav a.active svg {animation:fw-select 260ms var(--settle)}
+  .workspace .instrument-body,.workspace .plot-inspector {animation:fw-select 210ms var(--settle)}
+  .workspace dialog[open] {animation:fw-pop 220ms var(--settle)}
+  .workspace dialog.detail-drawer[open] {animation:fw-slide 260ms var(--settle)}
+  .workspace dialog[open]::backdrop {animation:fw-dim 200ms ease-out}
+  .workspace .success[role=status],.workspace .saved-instrument {animation:fw-pop 230ms var(--settle)}
+  .workspace .chart circle {transition:r var(--feedback),fill var(--feedback)}
+  .workspace .chart circle:hover {r:5px;fill:#005738}
+  .workspace .station-dot,.workspace .station-label {transition:box-shadow var(--feedback)}
+  .workspace .station-pin:is(:hover,[data-selected=true]) .station-dot {box-shadow:0 0 0 5px #20a47726,0 4px 10px #14352633}
+  @media (min-width:1061px) {
+    .rail {transition:width 235ms var(--settle)}
+    .workspace-tools.top,.workspace-main {transition:margin-left 235ms var(--settle)}
+  }
+  @media (hover:hover) and (pointer:fine) {
+    .workspace .rail nav a:not(.active):hover {translate:2px}
+    .workspace :is(button.kpi,a.kpi,.primary):hover:not(:disabled) {translate:0 -1px;box-shadow:0 5px 13px #06573e1a}
+  }
+}
+@keyframes fw-select {from {opacity:.48;translate:5px 0}}
+@keyframes fw-pop {from {opacity:.4;translate:0 7px;scale:.987}}
+@keyframes fw-slide {from {opacity:.45;translate:32px 0}}
+@keyframes fw-dim {from {opacity:0}}
