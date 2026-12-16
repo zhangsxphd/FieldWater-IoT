@@ -16,7 +16,8 @@ const { chromium } = require("../frontend/node_modules/playwright");
   const db = openDatabase(join(root, "isolated.sqlite"));
   let browser, server;
   try {
-    const time = Date.now();
+    // Include a fractional second with a trailing zero to exercise HTML normalization.
+    const time = Math.floor(Date.now()/1000)*1000 - 680;
     const iso = offset => new Date(time + offset * 1000).toISOString();
     db.exec(`INSERT INTO gateways(id,name,timeout_seconds) VALUES ('test','test',300);
       INSERT INTO sensors(id,gateway_id,type,name,freshness_seconds) VALUES
@@ -162,7 +163,9 @@ const { chromium } = require("../frontend/node_modules/playwright");
     // Use a sub-minute boundary so truncating the URL or the input selects two records.
     const local = date => {
       const d = new Date(date);
-      return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,23);
+      // Playwright requires the normalized HTML value, including trimmed fractional zeros.
+      return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,23)
+        .replace(/0+$/, "").replace(/\.$/, "").replace(/:00$/, "");
     };
     const start = iso(-1.5), end = iso(1);
     await page.locator('[name=time_basis]').selectOption("measured_at");

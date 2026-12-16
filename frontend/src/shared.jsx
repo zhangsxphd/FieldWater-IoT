@@ -243,11 +243,12 @@ export const semanticsLabels = {
 };
 export const localInput = (value, precise = false) => {
   const d = new Date(value || "");
-  return Number.isFinite(d.getTime())
-    ? new Date(d.getTime() - d.getTimezoneOffset() * 60000)
-        .toISOString()
-        .slice(0, precise ? 23 : 16)
-    : "";
+  if (!Number.isFinite(d.getTime())) return "";
+  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString();
+  // Match datetime-local's canonical value. React compares it on the next edit.
+  if (!precise) return local.slice(0, 16);
+  if (d.getMilliseconds()) return local.slice(0, 23).replace(/0+$/, "");
+  return local.slice(0, d.getSeconds() ? 19 : 16);
 };
 export const post = (path, body) =>
   api(path, {
