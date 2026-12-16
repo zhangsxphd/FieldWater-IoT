@@ -65,7 +65,7 @@ export function Alarms() {
   );
   const summary = data.data?.summary;
   const rows = (data.data?.rows || []).filter((a) =>
-    [a.message, a.sensor_id, a.gateway_id, byId.get(a.sensor_id)?.name].some((v) =>
+    [a.message, a.sensor_id, byId.get(a.sensor_id)?.device_code, a.gateway_id, byId.get(a.sensor_id)?.name].some((v) =>
       v?.toLowerCase().includes(term.trim().toLowerCase()),
     ),
   );
@@ -126,9 +126,6 @@ export function Alarms() {
           unit="条"
         />
       </div>
-      {!!Object.keys(filters).length && (
-        <p className="scope-text">按当前安装的仪器筛选告警，包含其共用网关的通信告警。</p>
-      )}
       {demo && (!params.has("sensor_id") || params.get("sensor_id") === "demo-rain") && (
         <DemoRainExercise onSample={data.reload} />
       )}
@@ -204,7 +201,7 @@ export function Alarms() {
         </div>
         {(params.has("sensor_id") || params.has("gateway_id") || Object.keys(filters).length > 0) && (
           <p className="scope-text">
-            限定范围 {params.get("sensor_id") || params.get("gateway_id") || "当前安装"} ·{" "}
+            限定范围 {byId.get(params.get("sensor_id"))?.device_code || params.get("sensor_id") || params.get("gateway_id") || "当前安装"} ·{" "}
             <Link to="/alarms">查看全平台</Link>
           </p>
         )}

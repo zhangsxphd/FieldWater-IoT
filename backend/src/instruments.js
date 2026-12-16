@@ -1,5 +1,7 @@
+import { createInstallation } from "./research.js";
+import { deleteDevice } from "./delete-device.js";
 import { registerWithdrawal } from "./withdraw.js";
-import { fail, instrumentId, text } from "./validation.js";
+import { fail, instrumentId, text, seconds } from "./validation.js";
 import { rainTemplate } from "./modules/protocols/rain-gauge/index.js";
 import { flowTemplate } from "./modules/protocols/flow.js";
 import { createProfile } from "./profiles.js";
@@ -13,8 +15,8 @@ const groups = {
 
 function addInstrument(db, body, hosted, source) {
   if (!body || typeof body !== "object" || Array.isArray(body) ||
-      Object.keys(body).some(key => !["id", "imei", "name", "type", "template"].includes(key)))
-    fail("只需填写仪器类型、编号、IMEI 和可选名称");
+      Object.keys(body).some(key => !["id", "imei", "name", "type", "template", "station_name", "province", "city", "location", "notes", "freshness_seconds", "model", "manufacturer", "plot_id", "start_at"].includes(key)))
+    fail("登记信息包含不支持的字段");
   const sid = instrumentId(body.id);
   const gid = text(body.imei, "IMEI", true);
   if (!/^\d{15}$/.test(gid)) fail("请填写设备上的 15 位数字 IMEI");
@@ -36,8 +38,12 @@ function addInstrument(db, body, hosted, source) {
       .run(gid, "DTU " + gid);
     audit("gateway", db.prepare("SELECT * FROM gateways WHERE id=?").get(gid));
   }
-  db.prepare("INSERT INTO sensors (id,gateway_id,type,name,freshness_seconds) VALUES (?,?,?,?,?)")
-    .run(sid, gid, body.type, name, group ? 180 : null);
+  const fields = ["station_name", "province", "city", "location", "notes", "model", "manufacturer"];
+  db.prepare(`INSERT INTO sensors (id,gateway_id,type,name,freshness_seconds,${fields.join(",")})
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).run(sid, gid, body.type, name,
+    seconds(body.freshness_seconds, "数据时效") ?? (group ? 180 : null),
+    ...fields.map(field => text(body[field],field)));
+  if (body.plot_id) createInstallation(db,{sensor_id:sid,plot_id:body.plot_id,start_at:body.start_at});
   audit("sensor", db.prepare("SELECT * FROM sensors WHERE id=?").get(sid));
   if (group) {
     audit("protocol_profile", createProfile(db, sid, groups[group].profile()));
@@ -144,6 +150,10 @@ export function registerInstruments(app, db, { publicOrigin, enroll, revoke, rea
       return reply.header("Cache-Control", "no-store").send(result);
     });
   }
+  app.delete("/api/devices/:id", async req => {
+    sameOrigin(req);
+    return deleteDevice(db, instrumentId(req.params.id), req.body, { busy, revoke, issue, hosted: Boolean(publicOrigin) });
+  });
   if (hosted && revoke) registerWithdrawal(app, db, { revoke, busy, sameOrigin, issue });
   app.post("/api/instruments", async (req, reply) => {
     sameOrigin(req);

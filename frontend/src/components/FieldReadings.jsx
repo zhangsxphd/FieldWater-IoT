@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { Waves, Gauge, CloudRain, Radio, TriangleAlert, ArrowUpRight } from "lucide-react";
@@ -80,7 +81,7 @@ function Trace({ metric, sample, demo }) {
             )}
             <circle cx={p.x} cy={p.y} r={p.raw_id === sample?.raw_id ? 3.6 : 1.65} fill="currentColor">
               <title>
-                {fmt(p.measured_at)} · {p.value} {metric.unit}
+                {fmt(p.measured_at)} · {displayReading(metric,p.value)} {metric.unit}
               </title>
             </circle>
           </g>
@@ -132,14 +133,14 @@ export function SharedRain({ gauges, demo, experiment }) {
         >
           {gauges.map((g) => (
             <option value={g.sensor_id} key={g.sensor_id}>
-              {g.name} · {g.sensor_id}
+              {g.name} · {g.device_code ?? g.sensor_id}
             </option>
           ))}
         </select>
       )}
       <span className="station-number">
         {warning && sample && <span className="station-prior">上次有效</span>}
-        {sample?.value ?? "—"} <small>{metric?.unit}</small>
+        {displayReading(metric,sample?.value)} <small>{metric?.unit}</small>
       </span>
       {metric && <Trace metric={metric} sample={sample} demo={demo} />}
       {warning && (
@@ -183,7 +184,7 @@ export function StationRow({ reading: r, selected, onSelect, demo, frame, experi
           " " +
           name +
           " " +
-          (sample ? sample.value + " " + metric.unit : "无读数") +
+          (sample ? displayReading(metric,sample.value) + " " + metric.unit : "无读数") +
           " " +
           warning
         }
@@ -199,7 +200,7 @@ export function StationRow({ reading: r, selected, onSelect, demo, frame, experi
         <span className="station-measure">
           <span className="station-number">
             {warning && sample && <span className="station-prior">上次有效</span>}
-            {sample?.value ?? "—"} <small>{metric?.unit}</small>
+            {displayReading(metric,sample?.value)} <small>{metric?.unit}</small>
           </span>
           {metric && <Trace metric={metric} sample={sample} demo={demo} />}
         </span>
@@ -211,7 +212,7 @@ export function StationRow({ reading: r, selected, onSelect, demo, frame, experi
         )}
         {totalSample && (
           <span className="station-extra">
-            {total.measurement_code} {totalSample.value} {total.unit}
+            {total.measurement_code} {displayReading(total,totalSample.value)} {total.unit}
             {!frame && total.state !== "fresh" && " · " + labels[total.state]}
           </span>
         )}
@@ -246,7 +247,7 @@ export function StationPins({ view, rows, active, select, moving }) {
   return points.map((r) => {
     const { Icon, warning, x, y, sample, metric } = r;
     const current = active === r.installation_id;
-    const text = sample ? sample.value + " " + metric.unit : "—";
+    const text = sample ? displayReading(metric,sample.value) + " " + metric.unit : "—";
     const width = (warning ? 106 : 22) + text.length * 8;
     const side = [1, -1].find((sign) => {
       const left = sign === 1 ? x + 15 : x - 15 - width;

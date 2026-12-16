@@ -54,7 +54,7 @@ export default function FlowConnection({ sensor, reload }) {
         <div><dt>客户端 ID / 用户名</dt><dd>{gateway}</dd></div>
         <div><dt>证书校验</dt><dd>TLS 1.2 · 强制校验</dd></div>
         <div><dt>发布</dt><dd>QoS 1 · 不保留 · 无下行订阅</dd></div>
-        <div><dt>仪器编号</dt><dd>{sensor.id}</dd></div>
+        <div><dt>仪器编号</dt><dd>{sensor.device_code}</dd></div>
       </dl>
       <p>发布主题</p><code>fieldwater/v1/gateways/{gateway}/telemetry</code>
       <p>站号 1，03 只读，寄存器 0 和 4 各读两个字，高字在前。串口与仪表一致，核对 9600、8N1、打包超时 80 ms、EN 延迟 0。</p>

@@ -4,7 +4,8 @@ import { fail, instrumentId, text } from "./validation.js";
 // Keep old links addressable. Resolve against all instruments before checking
 // publication so a shared gateway never selects whichever plate is public.
 export function resolveDeviceId(db, key) {
-  if (!/^\d{15}$/.test(key) || db.prepare("SELECT 1 FROM sensors WHERE id=?").get(key)) return key;
+  if (db.prepare("SELECT 1 FROM sensors WHERE id=?").get(key)) return key;
+  if (!/^\d{15}$/.test(key)) return db.prepare("SELECT id FROM sensors WHERE device_code=?").pluck().get(key) ?? key;
   const matches = db.prepare("SELECT id FROM sensors WHERE gateway_id=? LIMIT 2").all(key);
   return matches.length === 1 ? matches[0].id : null;
 }
@@ -20,7 +21,7 @@ export function registerPlates(app, db) {
   app.get("/api/public/plates/:id", async (req, reply) => {
     reply.header("Cache-Control", "no-store");
     reply.header("X-Robots-Tag", "noindex, nofollow");
-    const plate = db.prepare(`SELECT sensor_id, title, model, manufacturer, organization
+    const plate = db.prepare(`SELECT (SELECT device_code FROM sensors WHERE id=sensor_id) AS sensor_id, title, model, manufacturer, organization
       FROM nameplates WHERE sensor_id=? AND published=1`).get(resolveDeviceId(db, instrumentId(req.params.id)));
     return { plate: plate || null };
   });

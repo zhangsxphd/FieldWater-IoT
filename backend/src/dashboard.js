@@ -15,7 +15,7 @@ export function inventory(db, query, now, { readings = false, historical = false
     if (!historical) options.installations = bySensor;
   }
   const rows = sensors(db, now, options).map(row =>
-    historical ? { id: row.id, name: row.name, type: row.type, gateway_status: row.gateway_status, data_status: row.data_status,
+    historical ? { id: row.id, device_code: row.device_code, name: row.name, type: row.type, gateway_status: row.gateway_status, data_status: row.data_status,
       gateway_id: row.gateway_id } : { ...row, installation: bySensor.get(row.id) ?? null });
   const ids = new Set(rows.map(row => row.gateway_id));
   const network = scoped(scope) ? all.filter(g => ids.has(g.id)).map(g => ({

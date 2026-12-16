@@ -37,7 +37,7 @@ function Profiles() {
                 <option value="">请选择仪器</option>
                 {rows.map((r) => (
                   <option key={r.id} value={r.id}>
-                    {r.name} · {r.id}
+                    {r.name} · {r.device_code ?? r.id}
                   </option>
                 ))}
               </select>

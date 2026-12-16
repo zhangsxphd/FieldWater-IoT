@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import React, { useContext, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { TrendingUp, Bell, CircleCheck, Map, Server, Wifi } from "lucide-react";
@@ -94,7 +95,7 @@ function Metrics({ data }) {
                     <Link to={"/devices/" + encodeURIComponent(r.id)}>
                       {r.name}
                       <small>
-                        {r.id} · {fmt(r.last_valid_received_at)}
+                        {r.device_code??r.id} · {fmt(r.last_valid_received_at)}
                       </small>
                     </Link>
                     <Status value={r.data_status} />
@@ -173,7 +174,7 @@ export function Recent({ rows, monitor = false }) {
           >
             {options.map(({ key, r, m }) => (
               <option key={key} value={key}>
-                {r.name} · {r.id} / {m.measurement_code} ({m.unit})
+                {r.name} · {r.device_code ?? r.id} / {m.measurement_code} ({m.unit})
               </option>
             ))}
           </select>
@@ -187,7 +188,7 @@ export function Recent({ rows, monitor = false }) {
                       {metricTitle(m)} · {m.data_status === "fresh" ? "有效" : "上次有效"}
                     </span>
                     <strong>
-                      {m.latest_value} <small>{m.unit}</small>
+                      {displayReading(m,m.latest_value)} <small>{m.unit}</small>
                     </strong>
                   </div>
                 ))}
@@ -245,7 +246,7 @@ function Attention({ rows, alarms = [] }) {
                 <span>
                   <strong>{r.name}</strong>
                   <small>
-                    {r.id} ·{" "}
+                    {r.device_code??r.id} ·{" "}
                     {r.data_status === "unverified"
                       ? "核对单位与现场表显"
                       : r.gateway_status !== "online"
@@ -288,12 +289,11 @@ function Space({ field, demo }) {
       >
         {data.experiment_id ? (
           <div className="space-options">
-            <span>这个试验还没有绘制田块图，已安装仪器仍可查看。</span>
+            <span>尚未绘制田块图</span>
             <Link to={"/research/map/" + encodeURIComponent(data.experiment_id)}>编辑田块图 →</Link>
           </div>
         ) : (
           <div className="space-options">
-            <span>当前范围包括 {data.experiments.length} 个试验，请选择要查看的田块图。</span>
             <select aria-label="选择田块图" value="" onChange={(e) => field.select(e.target.value)}>
               <option value="">选择试验</option>
               {data.experiments.map((e) => (
@@ -317,9 +317,6 @@ function Space({ field, demo }) {
     );
   return (
     <>
-      {data.map && !data.scope.experiment_id && data.rows.some((r) => !r.installation) && (
-        <div className="map-caption">田块图仅显示当前范围内唯一的试验，仪器统计包含未安装仪器。</div>
-      )}
       <FieldBoard key={search + ":" + data.experiment_id} snapshot={field} demo={demo} />
     </>
   );

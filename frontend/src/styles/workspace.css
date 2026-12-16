@@ -450,3 +450,9 @@ body:has(dialog[open]) {overflow:hidden}
   .page-tools:not(:empty) {margin-left:0}
   .page-tools:not(:empty)+.account {margin-left:auto}
 }
+.page-tools .new-site {border:1px solid #a6d6c4}
+.page-tools .link {max-width:24vw;overflow:hidden;text-overflow:ellipsis;display:block}
+@media(max-width:675px){
+  .page-tools .new-site span,.page-tools .new-site + .primary span {display:none}
+  .page-tools .link {max-width:62px}
+}

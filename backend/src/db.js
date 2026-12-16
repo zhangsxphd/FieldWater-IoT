@@ -1,4 +1,4 @@
-import { migrateWithdrawal } from "./withdraw.js";
+import { migrateWithdrawal, protectProfiles } from "./withdraw.js";
 import Database from "better-sqlite3";
 import { migrateOperations } from "./operations-schema.js";
 import { mkdirSync } from "node:fs";
@@ -200,6 +200,26 @@ const migrations = [
   `),
   // List visibility is independent of enrollment, polling and observation ownership.
   (db) => db.exec("ALTER TABLE sensors ADD COLUMN removed_from_list_at TEXT"),
+  db => {
+    db.exec(`
+      ALTER TABLE sensors ADD COLUMN device_code TEXT;
+      ALTER TABLE sensors ADD COLUMN station_name TEXT;
+      ALTER TABLE sensors ADD COLUMN province TEXT;
+      ALTER TABLE sensors ADD COLUMN city TEXT;
+      ALTER TABLE sensors ADD COLUMN registration_key TEXT;
+      UPDATE sensors SET device_code=id,registration_key=lower(hex(randomblob(16)));
+      CREATE UNIQUE INDEX sensor_code ON sensors(device_code);
+      CREATE TRIGGER sensor_defaults AFTER INSERT ON sensors BEGIN
+        UPDATE sensors SET device_code=coalesce(NEW.device_code,NEW.id),
+          registration_key=lower(hex(randomblob(16))) WHERE id=NEW.id;
+      END;
+      CREATE TABLE device_erasures (
+        sensor_id TEXT PRIMARY KEY REFERENCES sensors(id), gateway_id TEXT NOT NULL REFERENCES gateways(id),
+        registration_key TEXT NOT NULL, approved INTEGER NOT NULL DEFAULT 0 CHECK(approved IN (0,1))
+      );
+    `);
+    protectProfiles(db, true);
+  },
 ];
 
 export function openDatabase(file) {

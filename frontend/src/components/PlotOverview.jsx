@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
 import { ChevronLeft, ChevronRight, MapPin, Search } from "lucide-react";
@@ -45,7 +46,7 @@ function Readings({ rows, experiment }) {
       {r.sample ? (
         <>
           {r.metric.semantics === "cumulative" && "累计 "}
-          {r.sample.value} {r.metric.unit}
+          {displayReading(r.metric,r.sample.value)} {r.metric.unit}
         </>
       ) : (
         "—"

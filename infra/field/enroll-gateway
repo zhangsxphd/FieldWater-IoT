@@ -6,14 +6,19 @@ umask 077
 id=$1
 socket=false
 revoke=false
+erase=false
 if [[ $id == --socket ]]; then
     socket=true
-    IFS= read -r -t 3 -n 17 id
-    if [[ $id == -* ]]; then
+    IFS= read -r -t 3 -n 102 id
+    if [[ $id == "!"* ]]; then
+        revoke=true
+        erase=true
+        id=${id:1}
+    elif [[ $id == -* ]]; then
         revoke=true
         id=${id#-}
     fi
-    [[ $id =~ ^[0-9]{15}$ ]] || exit 2
+    $erase || [[ $id =~ ^[0-9]{15}$ ]] || exit 2
 fi
 [[ $id =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$ && $id != field_bridge ]] || exit 2
 root=/srv/field
@@ -23,14 +28,23 @@ if ! $socket; then install -d -m 700 "$vault"; fi
 exec 9>"$vault/.enroll.lock"
 flock -w 5 9
 # Read application-controlled SQLite only as the unprivileged API user.
-kind=$(setpriv --reuid=fieldwater --regid=fieldwater --clear-groups /usr/bin/python3 -I - "$id" "$socket" "$revoke" 9>&- <<'PY'
+kind=$(setpriv --reuid=fieldwater --regid=fieldwater --clear-groups /usr/bin/python3 -I - "$id" "$socket" "$revoke" "$erase" 9>&- <<'PY'
 import sqlite3, sys
 with sqlite3.connect('file:/srv/field/shared/data/fieldwater.sqlite?mode=ro', uri=True) as db:
     db.execute("PRAGMA trusted_schema=OFF")
     query = """SELECT 1 FROM gateways g JOIN sensors s ON s.gateway_id=g.id
                JOIN protocol_profiles p ON p.sensor_id=s.id
                WHERE g.id=? AND g.transport='MQTT'"""
-    if sys.argv[3] == "true":
+    if sys.argv[4] == "true":
+        query = """SELECT coalesce(e.group_code,'independent') FROM device_erasures d
+                   JOIN sensors s ON s.id=d.sensor_id AND s.gateway_id=d.gateway_id
+                     AND s.registration_key=d.registration_key
+                   JOIN gateways g ON g.id=s.gateway_id
+                   LEFT JOIN mqtt_enrollments e ON e.gateway_id=g.id
+                   WHERE g.id=? AND g.transport='MQTT' AND d.approved=0
+                     AND (e.gateway_id IS NULL OR (e.sensor_id=s.id AND e.state='failed'))
+                     AND (SELECT COUNT(*) FROM sensors WHERE gateway_id=g.id)=1"""
+    elif sys.argv[3] == "true":
         query = """SELECT 1 FROM unused_flow_registrations u
                    JOIN mqtt_enrollments e USING(gateway_id,sensor_id)
                    WHERE u.gateway_id=? AND e.state='failed' AND EXISTS (
@@ -52,10 +66,10 @@ with sqlite3.connect('file:/srv/field/shared/data/fieldwater.sqlite?mode=ro', ur
     row = db.execute(query, (sys.argv[1],)).fetchone()
     if not row:
         sys.exit("No eligible FieldWater registration")
-    print(row[0] if sys.argv[2:] == ["true","false"] else "flow")
+    print(row[0] if sys.argv[4]=="true" or sys.argv[2:4] == ["true","false"] else "flow")
 PY
 )
-[[ $kind == flow || $kind == rain ]] || exit 1
+[[ $kind == flow || $kind == rain || $kind == independent ]] || exit 1
 secret=$vault/$id
 marker=$vault/.$kind-$id
 group=$root/shared/private/$kind-group
@@ -63,7 +77,17 @@ group=$root/shared/private/$kind-group
 # Only withdraw an exact, worker-issued group identity. Never remove a
 # standalone credential, an unknown ACL block or another device's permissions.
 if $revoke; then
-    if [[ -e $secret || ! -f $marker ]] || ! grep -Fxq flow "$marker"; then
+    standalone=false
+    if $erase && [[ -f $secret && ! -L $secret && ! -e $vault/.flow-$id && ! -e $vault/.rain-$id ]]; then
+        standalone=true
+        marker=$secret
+    elif $erase && [[ ! -e $secret && ! -e $vault/.flow-$id && ! -e $vault/.rain-$id ]] &&
+        awk -F: -v user="$id" '$1 "x" == user "x" {found=1} END {exit found ? 1 : 0}' "$broker/devices.passwd" &&
+        ! grep -Fxq "user $id" "$broker/devices.acl"; then
+        # Unissued registration or a retry after a completed revocation.
+        printf 'revoked\n'
+        exit 0
+    elif [[ -e $secret || ! -f $marker ]] || ! grep -Fxq "$kind" "$marker"; then
         printf 'retained\n'
         exit 0
     fi
@@ -74,11 +98,22 @@ if $revoke; then
     done
     awk -F: -v user="$id" '$1 "x" == user "x" { n++; next } { print } END { if(n!=1) exit 1 }' \
         "$stage/original.passwd" > "$stage/passwd"
-    awk -v user="$id" '
+    awk -v user="$id" -v standalone="$standalone" '
         $0 == "user " user {
             n++
-            if (getline <= 0 || $0 != "topic read fieldwater/v1/gateways/" user "/down") exit 1
-            if (getline <= 0 || $0 != "topic write fieldwater/v1/gateways/" user "/up") exit 1
+            if (standalone=="true") {
+                if (getline <= 0 || $0 != "topic write fieldwater/v1/gateways/" user "/telemetry") exit 1
+                if (getline <= 0 || $0 != "topic write fieldwater/v1/gateways/" user "/up") exit 1
+                if (getline <= 0 || $0 != "topic write fieldwater/v1/gateways/" user "/status") exit 1
+                if (getline > 0 && $0 != "topic read fieldwater/v1/gateways/" user "/down") {
+                    if (!/^user /) exit 1
+                    print
+                    next
+                }
+            } else {
+                if (getline <= 0 || $0 != "topic read fieldwater/v1/gateways/" user "/down") exit 1
+                if (getline <= 0 || $0 != "topic write fieldwater/v1/gateways/" user "/up") exit 1
+            }
             removed=1
             next
         }

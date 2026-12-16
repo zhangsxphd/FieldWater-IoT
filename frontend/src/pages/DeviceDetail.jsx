@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import {
   Activity,
   FileText,
@@ -15,10 +16,10 @@ import {
 } from "lucide-react";
 import { MetricCard, FormDialog } from "../components/WorkspaceKit.jsx";
 import { PageTools } from "../layouts/AppLayout.jsx";
-import DeviceListingAction from "../components/DeviceListingAction.jsx";
+import DeleteDevice from "../components/DeleteDevice.jsx";
 import Trend from "../components/Trend.jsx";
-import { Link } from "react-router-dom";
-import { MqttAccount } from "../components/AddInstrument.jsx";
+import { Link, useNavigate } from "react-router-dom";
+import AddInstrument, { MqttAccount } from "../components/AddInstrument.jsx";
 import DtuManagement from "../components/DtuManagement.jsx";
 import RainPanel from "../components/RainPanel.jsx";
 import FlowConnection from "../components/FlowConnection.jsx";
@@ -57,6 +58,8 @@ const tabs = [
 import { metricTitle } from "../components/LiveReadings.jsx";
 function Device({ d, data }) {
   const [params, setParams] = useSearchParams();
+  const [editing, edit] = useState(false);
+  const navigate = useNavigate();
   const tab = params.get("tab") || "overview";
   const [feedback, setFeedback] = useState(null);
   const busy = feedback?.busy;
@@ -81,13 +84,26 @@ function Device({ d, data }) {
   return (
     <div className="device-detail-page">
       <PageTools>
-        <Link to={d.removed_from_list_at ? "/devices?list=removed" : "/devices?" + query({ focus: d.id })}>
-          返回设备管理
-        </Link>
+        <Link to={"/devices?" + query({ focus: d.id })}>返回设备管理</Link>
         <Refresh onClick={data.reload} />
       </PageTools>
       <Panel>
-        <div className="device-banner">
+        {editing && (
+          <AddInstrument
+            device={d}
+            close={() => edit(false)}
+            reload={() => {
+              edit(false);
+              data.reload();
+            }}
+          />
+        )}
+        <div
+          className="device-banner"
+          onDoubleClick={(event) => {
+            if (!event.target.closest("button,a")) edit(true);
+          }}
+        >
           <span className="kpi-icon forest">
             <Icon size={30} />
           </span>
@@ -96,7 +112,7 @@ function Device({ d, data }) {
               {d.name} <Status value={d.gateway_status} />
             </h2>
             <div className="scope">
-              {types[d.type]} · {d.id}　{current?.plot_name || "未安装"}　
+              {types[d.type]} · {d.device_code}　{current?.plot_name || "未安装"}　
               {d.location !== current?.plot_name && d.location}　
               {/^\d{15}$/.test(d.gateway_id) ? "IMEI" : "网关"} {d.gateway_id}
             </div>
@@ -111,14 +127,14 @@ function Device({ d, data }) {
             <Link className="secondary" to={"/monitor?" + sensor}>
               查看监测
             </Link>
-            <DeviceListingAction device={d} disabled={busy || !!data.error} onChange={data.reload} />
+            <button onClick={() => edit(true)}>修改仪器</button>
+            <DeleteDevice
+              device={d}
+              disabled={busy || !!data.error}
+              onChange={() => navigate("/devices", { replace: true })}
+            />
           </div>
         </div>
-        {d.removed_from_list_at && (
-          <p role="status" className="note">
-            已从设备列表移除，采集设置和历史数据保留。
-          </p>
-        )}
         {feedback?.error && (
           <p className="error" role="alert">
             {feedback.error}
@@ -150,7 +166,7 @@ function Device({ d, data }) {
                     metricTitle(metric) +
                     (metric.preview ? " · 待核实" : metric.data_status === "fresh" ? "" : " · 上次有效")
                   }
-                  value={metric.preview?.value ?? metric.latest_value}
+                  value={displayReading(metric, metric.preview?.value ?? metric.latest_value)}
                   unit={metric.unit}
                 />
               )}
@@ -420,7 +436,7 @@ function Indicators({ d }) {
                 <Status value={m.data_status} />
               </div>
               <div className="indicator-value">
-                {m.preview?.value ?? m.latest_value ?? "—"}
+                {displayReading(m, m.preview?.value ?? m.latest_value)}
                 <span>{m.unit}</span>
               </div>
               <p>

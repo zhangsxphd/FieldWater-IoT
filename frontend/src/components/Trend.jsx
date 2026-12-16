@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import React from "react";
 import { Empty, fmt } from "../shared.jsx";
 export default function Trend({ rows, timeBasis = "received_at", gapSeconds, compact = false }) {
@@ -46,7 +47,7 @@ export default function Trend({ rows, timeBasis = "received_at", gapSeconds, com
         <line x1="65" y1="160" x2="660" y2="160" stroke="#cbd8d3" />
         <line x1="65" y1="35" x2="65" y2="160" stroke="#cbd8d3" />
         {[1,2,3,4].map(n=><line key={n} x1="65" y1={160-31.25*n} x2="660" y2={160-31.25*n} stroke="#e3edea"/>)}
-        <text x="4" y="102">{Number(((hi+lo)/2).toPrecision(5))}</text>
+        <text x="4" y="102">{displayReading(points[0],((hi+lo)/2),n=>Number(n.toPrecision(5)))}</text>
         {segments.map(([a, b], i) => (
           <line
             key={i}
@@ -61,15 +62,15 @@ export default function Trend({ rows, timeBasis = "received_at", gapSeconds, com
         {points.map((p) => (
           <circle key={p.id} cx={x(p)} cy={y(p)} r="3" fill="#168850">
             <title>
-              {fmt(p[basis])} · {p.value} {p.unit} · 原始记录 #{p.raw_id}
+              {fmt(p[basis])} · {displayReading(p,p.value)} {p.unit} · 原始记录 #{p.raw_id}
             </title>
           </circle>
         ))}
         <text x="4" y="40">
-          {Number(hi.toPrecision(5))}
+          {displayReading(points[0],hi,n=>Number(n.toPrecision(5)))}
         </text>
         <text x="4" y="165">
-          {Number(lo.toPrecision(5))}
+          {displayReading(points[0],lo,n=>Number(n.toPrecision(5)))}
         </text>
       </svg>
       <div className="chart-caption">

@@ -121,7 +121,7 @@ export default function AppLayout({ mode, children }) {
           田水智联
         </Link>
         <span className="workspace-area">
-          {pathname === "/devices" ? (
+          {pathname==="/research" ? "试验管理" : pathname==="/settings" ? "系统设置" : pathname === "/devices" ? (
             <>
               <Monitor size={20} />
               设备管理

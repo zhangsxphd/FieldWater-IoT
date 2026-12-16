@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import { displayName } from "../labels.js";
 import React, { useState } from "react";
 import { Link } from "react-router-dom";
@@ -40,7 +41,7 @@ function Observations({ plot, experiment, devices, installations }) {
                     <ArrowUpRight />
                   </span>
                   <strong>
-                    {r.value} <small>{r.unit}</small>
+                    {displayReading(r,r.value)} <small>{r.unit}</small>
                   </strong>
                   {devices.find((d) => d.id === r.sensor_id)?.data_status === "invalid_data" && (
                     <small className="fm-warning">该仪器最近数据异常</small>
@@ -117,7 +118,7 @@ function PinPicker({ devices, installs, item, request }) {
           <optgroup label="新增实际安装">
             {devices.map((d) => (
               <option key={d.id} value={"new:" + d.id}>
-                {d.name} · {d.id}{d.type === "rainfall" && " · 全场共用"}
+                {d.name} · {d.device_code ?? d.id}{d.type === "rainfall" && " · 全场共用"}
               </option>
             ))}
           </optgroup>

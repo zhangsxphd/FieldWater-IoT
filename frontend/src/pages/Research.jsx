@@ -1,3 +1,6 @@
+import { useDismiss } from "../components/useDismiss.js";
+import { PageTools } from "../layouts/AppLayout.jsx";
+import { displayReading } from "../labels.js";
 import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import {
@@ -81,6 +84,7 @@ export default function Research() {
     .filter((p) => p.experiment_id === id)
     .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }));
   const plot = tab === "overview" && fields.find((p) => p.id === params.get("plot_id"));
+  useDismiss(!!plot,".plot-inspector,.trial-map,[data-feature]",()=>pick(null));
   function pick(plot_id) {
     setParams(query({ site_id: site, experiment_id: id, plot_id, sensor_id: sensor, tab: "overview" }), {
       replace: true,
@@ -182,22 +186,21 @@ export default function Research() {
   );
   return (
     <>
-      <div className="heading-actions">
-        <h2>试验管理</h2>
+      <PageTools>
         {sensor && currentDevice && (
           <button className="link" onClick={() => go(id, tab, null)}>
             已选仪器 {displayName(currentDevice)} · 清除
           </button>
         )}
-        <button onClick={() => edit("sites")}>
+        <button className="new-site" title="新建基地" aria-label="新建基地" onClick={() => edit("sites")}>
           <Layers size={17} />
-          新建基地
+          <span>新建基地</span>
         </button>
-        <button className="primary" onClick={() => edit("experiments")}>
+        <button className="primary" title="新建试验" aria-label="新建试验" onClick={() => edit("experiments")}>
           <Plus size={17} />
-          新建试验
+          <span>新建试验</span>
         </button>
-      </div>
+      </PageTools>
       {success && (
         <p role="status" className="success">
           {success}
@@ -423,7 +426,7 @@ export default function Research() {
               <>
                 <section key={id} className="trial-center">
                   <Panel>
-                    <div className="device-banner">
+                    <div className="device-banner" onDoubleClick={()=>{if(!project.site_id&&sites.length)edit("assign")}}>
                       <span className="kpi-icon forest">
                         <FlaskConical />
                       </span>
@@ -510,7 +513,7 @@ export default function Research() {
                             </thead>
                             <tbody>
                               {fields.map((p) => (
-                                <tr key={p.id}>
+                                <tr key={p.id} onDoubleClick={e=>{if(canAssign && !e.target.closest("button,a"))edit("installations",p.id)}}>
                                   <td>
                                     <button className="link" onClick={() => pick(p.id)}>
                                       {p.name}
@@ -592,7 +595,7 @@ export default function Research() {
                                         <Link to={"/devices/" + encodeURIComponent(r.sensor_id)}>
                                           {r.sensor_name}
                                         </Link>
-                                        <small>{r.sensor_id}</small>
+                                        <small>{r.device_code??r.sensor_id}</small>
                                       </td>
                                       <td>
                                         {r.experiment_name}
@@ -810,7 +813,7 @@ function PlotInspector({ project, plot, clear }) {
                   {row.metrics.map((m) => (
                     <div key={JSON.stringify([m.measurement_code, m.unit])}>
                       <span>{metricTitle(m)}</span>
-                      <strong>{m.latest_value == null ? "—" : m.latest_value + " " + m.unit}</strong>
+                      <strong>{m.latest_value == null ? "—" : displayReading(m,m.latest_value) + " " + m.unit}</strong>
                       {m.latest_value != null && m.data_status !== "fresh" && <small>上次有效</small>}
                       {m.time_basis === "device_timestamp" && <small>采集 {fmt(m.last_valid_at)}</small>}
                       {m.preview && <small>待核实表显请在设备管理查看</small>}

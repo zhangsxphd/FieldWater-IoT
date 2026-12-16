@@ -52,7 +52,7 @@ function PlateEditor({ sensor, value, onClose, onSave }) {
       setError(e.message);
     } finally { setBusy(false); }
   }
-  return <FormDialog title={"编辑铭牌 · " + sensor.id} saving={busy} close={onClose}>
+  return <FormDialog title={"编辑铭牌 · " + sensor.device_code} saving={busy} close={onClose}>
     <form className="form-grid" onSubmit={save}>
       {[[ "title", "产品名称" ], ...details].map(([key, label]) =>
         <label key={key}>{label}<input name={key} defaultValue={initial[key] || ""} maxLength={100} required={key === "title"} /></label>)}
@@ -85,7 +85,7 @@ export function PlateManager({ sensor, reload }) {
   if (editing) return <PlateEditor sensor={sensor} value={plate} onClose={() => edit(false)}
     onSave={() => { edit(false); reload(); }} />;
   return <Panel title="扫码铭牌" extra={<button onClick={() => edit(true)}>编辑铭牌</button>}>
-    <div className="plate-info">
+    <div className="plate-info" onDoubleClick={e=>{if(!e.target.closest("button,a"))edit(true)}}>
       <QRCodeSVG ref={ref} size={132} value={url} level="Q" marginSize={4} />
       <div>
         <strong>{plate?.published ? "已公开" : "未公开"} · {plate?.title || sensor.name}</strong>

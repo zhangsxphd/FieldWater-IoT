@@ -54,7 +54,7 @@ export function createPlot(db, input) {
     return row;
   })();
 }
-const installationSelect = `SELECT i.*,s.name AS sensor_name,p.name AS plot_name,p.treatment,
+const installationSelect = `SELECT i.*,s.device_code,s.name AS sensor_name,p.name AS plot_name,p.treatment,
   p.experiment_id,e.name AS experiment_name FROM sensor_installations i
   JOIN sensors s ON s.id=i.sensor_id JOIN plots p ON p.id=i.plot_id
   JOIN experiments e ON e.id=p.experiment_id`;

@@ -243,7 +243,8 @@ async function run() {
     await page.goto(origin + "/devices?add=1");
     await page.getByLabel("仪器编号").fill("TEST-FM04");
     await page.getByLabel("设备 IMEI").fill("123456789012347");
-    assert.equal(await page.locator(".instrument-form input").count(), 2);
+    assert.equal(await page.locator(".instrument-form input:required").count(), 2);
+    assert.equal(await page.locator(".device-form section").count(),4);
     await button("确认添加").click();
     await page.getByText(/流量计总组已授权/).waitFor();
     assert.deepEqual(issued, ["123456789012346", "123456789012347"]);
@@ -351,7 +352,7 @@ async function run() {
     assert.match(await page.locator(".live-metric").innerText(),/18[.]55/);
     await metric.selectOption(JSON.stringify(["forward_volume","m³"]));
     await waitForReading("TEST-FM03","forward_volume","m³");
-    assert.match(await page.locator(".live-metric").innerText(),/5[.]12/);
+    assert.match(await page.locator(".live-metric").innerText(),/5[.]13 m³/);
     await button("查看全部").click();
     await page.locator(".live-row[aria-label=TEST-FM04]").getByText("等待首次读数").first().waitFor();
     assert.equal(await page.locator(".live-review").count(),2);
@@ -367,7 +368,7 @@ async function run() {
     tick(1500);
     reply("01030400000000fa33");
     await page.getByText("已收到本次读取的仪表回复。").waitFor();
-    assert.match(await page.locator(".live-metric strong").innerText(),/^0 /);
+    assert.match(await page.locator(".live-metric strong").innerText(),/^0[.]00 /);
     await shot("selected-reading");
     await page.setViewportSize({width:390,height:844});
     await button("查看全部").click();
@@ -434,15 +435,12 @@ async function run() {
     await page.locator("nav").getByRole("link",{name:"设备管理"}).click();
     await button("选择 TEST-FM04").click();
     await page.locator(".instrument-panel").getByRole("button",{name:"删除设备"}).click();
-    await button("确认移除").click();
-    await page.getByText(/已将 TEST-FM04 移至/).waitFor();
-    await button("选择 TEST-FM04").waitFor({state:"detached"});
-    assert.deepEqual(revoked, []);
-    await page.getByRole("button",{name:/已移除/}).click();
-    await button("选择 TEST-FM04").click();
-    await button("恢复设备").click();
-    await button("确认恢复").click();
-    await page.getByText(/已恢复设备 TEST-FM04/).waitFor();
+    const deletion=page.getByRole("dialog",{name:"删除设备"});
+    await deletion.getByRole("textbox").fill("TEST-FM03");
+    assert.equal(await button("永久删除").isDisabled(),true);
+    await deletion.getByRole("textbox").fill("TEST-FM04");
+    assert.equal(await button("永久删除").isEnabled(),true);
+    await deletion.getByRole("button",{name:"取消"}).click();
     assert.deepEqual(revoked, []);
     await page.goto(origin + "/maintenance/gateways");
     await removeFrom("123456789012347").click();
@@ -470,7 +468,7 @@ async function run() {
     assert.ok(!(await page.content()).includes(rainPassword));
     await button("雨量计").click();
     await page.getByRole("link",{ name:"添加仪器 →" }).click();
-    assert.equal(await page.locator(".instrument-form select").inputValue(),"rain-01");
+    assert.equal(await page.locator(".instrument-form").getByLabel("仪器类型").inputValue(),"rain-01");
     const rainId="雨量计测试", rainImei="123456789012349";
     await page.getByLabel("仪器编号").fill(rainId);
     await page.getByLabel("设备 IMEI").fill(rainImei);

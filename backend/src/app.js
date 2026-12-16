@@ -24,7 +24,7 @@ const gatewayFields = [
   "location",
   "notes",
 ];
-const sensorFields = ["manufacturer", "model", "location", "unit", "notes"];
+const sensorFields = ["manufacturer", "model", "location", "unit", "notes", "station_name", "province", "city"];
 function objectBody(body) {
   if (!body || typeof body !== "object" || Array.isArray(body))
     fail("请求必须为 JSON 对象");
@@ -142,7 +142,7 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
       fail("此 IMEI 属于独占仪器分组，已绑定一台仪器，不能共用", 409);
     db.transaction(() => {
       db.prepare(
-        `INSERT INTO sensors (id,gateway_id,type,name,${sensorFields.join(",")},freshness_seconds) VALUES (?,?,?,?,?,?,?,?,?,?)`,
+        `INSERT INTO sensors (id,gateway_id,type,name,${sensorFields.join(",")},freshness_seconds) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       ).run(
         sid,
         gid,
@@ -164,17 +164,29 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
     const input = objectBody(req.body);
     if ("timeout_seconds" in input || "transport" in input)
       fail("网关通信设置请在网关管理中修改");
+    if (publicOrigin && input.device_code !== undefined && req.headers.origin !== publicOrigin)
+      fail("请从本站修改仪器编号",403);
+    if (input.device_code !== undefined && db.prepare("SELECT 1 FROM sensors WHERE id=? AND id<>?").get(instrumentId(input.device_code),old.id))
+      fail("该编号仍被另一台设备的采集标识占用",409);
+    if (input.registration_key !== undefined && input.registration_key !== old.registration_key)
+      fail("仪器登记已变化，请刷新", 409);
+    if (db.prepare("SELECT 1 FROM device_erasures WHERE sensor_id=?").get(old.id))
+      fail("设备正在删除，请刷新", 409);
     const b = { ...old, ...input };
+    const label = {rainfall:"雨量计",water_level:"水位计",electromagnetic_flow:"电磁流量计"}[old.type];
+    if (old.device_code !== b.device_code && old.name === label+" "+old.device_code && b.name === old.name)
+      b.name=label+" "+instrumentId(b.device_code);
     if (
       b.id !== old.id ||
       b.type !== old.type ||
       b.gateway_id !== old.gateway_id
     )
-      fail("已有传感器的编号、类型和网关关联不可直接修改");
+      fail("采集标识、类型和网关不可修改，请使用仪器编号字段");
     db.transaction(() => {
       db.prepare(
-        `UPDATE sensors SET name=?,${sensorFields.map((f) => `${f}=?`).join(",")},freshness_seconds=? WHERE id=?`,
+        `UPDATE sensors SET device_code=?,name=?,${sensorFields.map((f) => `${f}=?`).join(",")},freshness_seconds=? WHERE id=?`,
       ).run(
+        instrumentId(b.device_code),
         text(b.name, "传感器名称", true),
         ...sensorFields.map((f) => text(b[f], f)),
         seconds(b.freshness_seconds, "数据有效期"),
@@ -184,27 +196,6 @@ export function buildApp(db, { developmentUi = true, publicOrigin, login, enroll
         after: db.prepare("SELECT * FROM sensors WHERE id=?").get(old.id), source: "PUT /api/devices/:id" });
     })();
     return { id: old.id };
-  });
-  app.put("/api/devices/:id/listing", async req => {
-    if (publicOrigin && req.headers.origin !== publicOrigin) fail("请从本站操作", 403);
-    const { gateway_id, removed } = objectBody(req.body);
-    if (typeof removed !== "boolean" || typeof gateway_id !== "string" || Object.keys(req.body).length !== 2)
-      fail("请核对仪器、网关和列表操作");
-    return db.transaction(() => {
-      const row = db.prepare("SELECT id,gateway_id,removed_from_list_at FROM sensors WHERE id=?").get(req.params.id);
-      if (!row) fail("仪器不存在", 404);
-      if (row.gateway_id !== gateway_id) fail("网关绑定已改变，请刷新后重新选择", 409);
-      if (Boolean(row.removed_from_list_at) === removed) return row;
-      const occurredAt = new Date().toISOString();
-      const after = { ...row, removed_from_list_at: removed ? occurredAt : null };
-      db.prepare("UPDATE sensors SET removed_from_list_at=? WHERE id=?").run(after.removed_from_list_at, row.id);
-      recordAudit(db, {
-        action: removed ? "remove_from_list" : "restore_to_list", entityType: "sensor", entityId: row.id,
-        source: "PUT /api/devices/:id/listing", actor: publicOrigin ? "field_admin" : "local_operator",
-        occurredAt, before: row, after,
-      });
-      return after;
-    }).immediate();
   });
   const readOverview = db.transaction(q => overview(db, q, now(), amap));
   const readField = db.transaction(experiment => fieldOverview(db, experiment, now()));

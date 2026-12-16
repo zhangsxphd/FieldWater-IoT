@@ -10,7 +10,7 @@
   }
   .workspace :is(button:enabled:not(.station-pin),.secondary):active {scale:.975}
   .workspace .rail nav a.active svg {animation:fw-select 260ms var(--settle)}
-  .workspace .instrument-body,.workspace .plot-inspector {animation:fw-select 210ms var(--settle)}
+  .workspace .instrument-panel .instrument-body,.workspace .plot-inspector {animation:fw-select 210ms var(--settle)}
   .workspace dialog[open] {animation:fw-pop 220ms var(--settle)}
   .workspace dialog.detail-drawer[open] {animation:fw-slide 260ms var(--settle)}
   .workspace dialog[open]::backdrop {animation:fw-dim 200ms ease-out}

@@ -29,14 +29,14 @@ export function measurementScope(query, { trusted = true, omitTime = false } = {
   }
   return { params, timeBasis, range, where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "" };
 }
-const selectedColumns = `m.*,s.name AS sensor_name,s.gateway_id,r.transport,r.device_timestamp,
+const selectedColumns = `m.*,s.device_code,s.name AS sensor_name,s.gateway_id,r.transport,r.device_timestamp,
   r.profile_id,r.profile_snapshot,i.id AS installation_id,i.start_at AS installation_start_at,
   i.end_at AS installation_end_at,p.id AS plot_id,p.name AS plot_name,p.treatment,
   x.id AS experiment_id,x.name AS experiment_name,es.site_id,b.name AS site_name`;
 
 export function availableSeries(db, query) {
   const { params, where } = measurementScope(query);
-  return db.prepare(`SELECT DISTINCT m.sensor_id,s.name AS sensor_name,m.measurement_code,m.unit
+  return db.prepare(`SELECT DISTINCT m.sensor_id,s.device_code,s.name AS sensor_name,m.measurement_code,m.unit
     ${measurementFrom} ${where} ORDER BY m.sensor_id,m.measurement_code,m.unit`).all(...params);
 }
 

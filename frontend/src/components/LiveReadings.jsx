@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import { Link } from "react-router-dom";
 import { useScope } from "../layouts/Scope.jsx";
 import React, { useContext, useState } from "react";
@@ -24,7 +25,7 @@ export const metricTitle = (m) =>
     : names[m.measurement_code] || m.measurement_code;
 const number = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 7, useGrouping: false });
 const instrument = (row) =>
-  row.name.endsWith(" " + row.id) || row.name === row.id ? row.name : row.name + " · " + row.id;
+  row.name.endsWith(" " + row.device_code) || row.name === row.device_code ? row.name : row.name + " · " + row.device_code;
 
 export function Reading({ metric, previous }) {
   const { preview, latest_value: valid, data_status: status } = metric;
@@ -43,7 +44,7 @@ export function Reading({ metric, previous }) {
         {!preview && !["no_data", "fresh"].includes(status) && <Status value={status} />}
       </div>
       <strong>
-        {value == null ? "—" : number.format(value)} <small>{metric.unit}</small>
+        {displayReading(metric,value,number.format)} <small>{metric.unit}</small>
       </strong>
       <small>
         {received
@@ -242,7 +243,7 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
                   <small>{row.installation?.plot_name ?? "未安装"}</small>
                 </div>
                 <div className="live-metric">
-                  <strong>{value == null ? "—" : number.format(value) + " " + m.unit}</strong>
+                  <strong>{value == null ? "—" : displayReading(m,value,number.format) + " " + m.unit}</strong>
                   {m && <small>{metricTitle(m)}</small>}
                   {m?.preview ? (
                     <Link className="live-review" to={"/diagnostics?raw_id=" + m.preview.raw_id}>

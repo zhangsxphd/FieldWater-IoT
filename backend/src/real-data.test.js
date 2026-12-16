@@ -375,7 +375,7 @@ test("migration adopts legacy database without deletion and does not invent lega
     assert.equal(db.prepare("SELECT count(*) n FROM sensors").get().n, 1);
     assert.equal(
       db.prepare("SELECT count(*) n FROM schema_migrations").get().n,
-      18,
+      19,
     );
     db.close();
     db = openDatabase(file);
@@ -456,30 +456,27 @@ test("v2 raw and measurement rows survive migration but are not silently certifi
   }
 });
 
-test("removing a device from the list preserves its shared gateway, history and subsequent observations", async () => {
-  await fixture(async (db, app) => {
+test("editable device code keeps identity, measurements and gateway. Erasure isolates siblings",async()=>{
+  await fixture(async (db,app)=>{
     register(db);
-    const list = (removed, extra = {}) => app.inject({
-      method: "PUT", url: "/api/devices/s/listing", payload: { gateway_id: "g", removed, ...extra },
-    });
-    const readings = async () => (await app.inject("/api/dashboard/readings")).json();
-    ingest(db, input({ messageId: "before" }));
-    assert.equal((await list("false")).statusCode, 400);
-    assert.equal((await list(true, { gateway_id: "wrong" })).statusCode, 409);
-    assert.equal((await list(true, { transport: "other" })).statusCode, 400);
-    const first = (await list(true)).json();
-    assert.ok(first.removed_from_list_at);
-    assert.deepEqual((await list(true)).json(), first);
-    assert.equal((await readings()).find(row => row.id === "s2").removed_from_list_at, null);
-    ingest(db, input({ messageId: "after" }));
-    const history = (await app.inject("/api/telemetry/history?sensor_id=s")).json();
-    assert.equal(history.total, 2);
-    assert.equal(db.prepare("SELECT COUNT(*) FROM telemetry_raw").pluck().get(), 2);
-    assert.equal((await readings()).find(row => row.id === "s").removed_from_list_at, first.removed_from_list_at);
-    assert.equal((await list(false)).json().removed_from_list_at, null);
-    assert.equal((await readings()).length, 2);
-    assert.equal(db.prepare("SELECT COUNT(*) FROM gateways").pluck().get(), 1);
-    assert.deepEqual(db.prepare("SELECT action FROM operation_audit WHERE entity_type='sensor' ORDER BY id").pluck().all(),
-      ["remove_from_list", "restore_to_list"]);
+    const put = device_code=>app.inject({method:"PUT",url:"/api/devices/s",payload:{device_code}});
+    ingest(db,input({messageId:"before"}));
+    assert.equal((await put("s2")).statusCode,409);
+    assert.equal((await put("bad /")).statusCode,400);
+    assert.equal((await put("RG-01")).statusCode,200);
+    ingest(db,input({messageId:"after"}));
+    ingest(db,input({messageId:"other",sensorId:"s2"}));
+    const row=(await app.inject("/api/devices/RG-01")).json();
+    assert.equal(row.id,"s");
+    assert.equal(row.device_code,"RG-01");
+    assert.equal((await app.inject("/api/telemetry/history?sensor_id=s")).json().total,2);
+    const result=await app.inject({method:"DELETE",url:"/api/devices/s",payload:{
+      gateway_id:"g",registration_key:row.registration_key,confirm:"RG-01"
+    }});
+    assert.equal(result.statusCode,200);
+    assert.deepEqual(db.prepare("select sensor_id from telemetry_raw").pluck().all(),["s2"]);
+    assert.equal(db.prepare("select count(*) from gateways").pluck().get(),1);
+    assert.equal((await app.inject("/api/telemetry/history?sensor_id=s2")).json().total,1);
+    assert.deepEqual(db.pragma("foreign_key_check"),[]);
   });
 });

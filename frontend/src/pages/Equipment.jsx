@@ -1,3 +1,4 @@
+import { useDismiss } from "../components/useDismiss.js";
 import { Link } from "react-router-dom";
 import { useScope } from "../layouts/Scope.jsx";
 import { PageTools } from "../layouts/AppLayout.jsx";
@@ -122,6 +123,13 @@ export default function Equipment({ gateway = false }) {
     setPage(0);
     setFocus(undefined);
   }
+  useDismiss(
+    !gateway &&
+      !mobile &&
+      (focus != null || (focus === undefined && !!new URLSearchParams(window.location.search).get("focus"))),
+    ".instrument-panel,.instrument-list tr",
+    () => setFocus(null),
+  );
   const [params, setParams] = useSearchParams();
   const tab = gateway ? "gateways" : "sensors";
   const gateways = useData("/gateways", 30000, true);
@@ -189,21 +197,21 @@ export default function Equipment({ gateway = false }) {
     }
   }
   const all = data.data || [];
-  const active = all.filter((row) => !row.removed_from_list_at);
-  const removed = all.filter((row) => row.removed_from_list_at);
-  const archived =
-    !gateway &&
-    (params.get("list") === "removed" || removed.some((row) => row.id === params.get("focus")));
-  const rows = archived ? removed : active;
-  const category = archived ? "" : selectedType;
-  function switchList(showRemoved) {
+  const active = all;
+  const rows = all;
+  const category = selectedType;
+  function afterDelete() {
     clearNotice();
-    firstPage();
-    find("");
-    filterStatus("");
-    installed("");
-    choose("");
-    setParams(query({ ...filters, list: showRemoved ? "removed" : null }));
+    setNotice("设备及关联数据已永久删除");
+    setFocus(null);
+    setParams(query(filters), { replace: true });
+    gateways.reload();
+    sensors.reload();
+  }
+  function openEditor(row) {
+    clearNotice();
+    if (mobile) setFocus(null);
+    setEditor({ ...row, transport: gateways.data?.find((g) => g.id === row.gateway_id)?.transport });
   }
   const displayed = rows.filter(
     (r) =>
@@ -214,6 +222,10 @@ export default function Equipment({ gateway = false }) {
       [
         r.name,
         r.id,
+        r.device_code,
+        r.station_name,
+        r.province,
+        r.city,
         r.model,
         r.gateway_id,
         r.location,
@@ -229,11 +241,7 @@ export default function Equipment({ gateway = false }) {
     Math.max(0, Math.ceil(displayed.length / 20) - 1),
   );
   const shown = displayed.slice(current * 20, (current + 1) * 20);
-  const inspected = gateway
-    ? null
-    : preferred === undefined && !mobile
-      ? shown[0]
-      : shown.find((r) => r.id === preferred);
+  const inspected = gateway ? null : shown.find((r) => r.id === preferred);
   const ownership = ["plot_id", "experiment_id", "site_id"].find((k) => filters[k]);
   const actions = (
     <>
@@ -327,7 +335,18 @@ export default function Equipment({ gateway = false }) {
           {notice}
         </p>
       )}
-      {!adding && editor && (
+      {!adding && !gateway && editor?.id && (
+        <AddInstrument
+          device={editor}
+          close={() => setEditor(null)}
+          reload={() => {
+            setEditor(null);
+            setNotice("信息已更新");
+            sensors.reload();
+          }}
+        />
+      )}
+      {!adding && editor && (gateway || !editor.id) && (
         <FormDialog
           title={(editor.id ? "修改" : "登记") + (tab === "gateways" ? "网关" : "仪器")}
           close={() => setEditor(null)}
@@ -390,9 +409,7 @@ export default function Equipment({ gateway = false }) {
               </label>
             ))}
             <p className="form-note">
-              {tab === "gateways"
-                ? "MQTT 需要独立的设备凭据。"
-                : "保存后，关联网关、编号和类型不可直接更改。"}{" "}
+              {tab === "gateways" ? "MQTT 需要独立的设备凭据。" : "关联网关和仪器类型保存后固定。"}{" "}
             </p>
             {error && (
               <p role="alert" className="error">
@@ -429,7 +446,6 @@ export default function Equipment({ gateway = false }) {
                 value={data.data ? active.filter((r) => r.gateway_status === "online").length : "—"}
                 unit="台"
                 onClick={() => {
-                  if (archived) switchList(false);
                   filterStatus("online");
                   firstPage();
                 }}
@@ -457,9 +473,8 @@ export default function Equipment({ gateway = false }) {
                   return (
                     <button
                       key={key}
-                      aria-pressed={!archived && category === key}
+                      aria-pressed={category === key}
                       onClick={() => {
-                        if (archived) switchList(false);
                         choose(key);
                         firstPage();
                       }}
@@ -469,9 +484,6 @@ export default function Equipment({ gateway = false }) {
                     </button>
                   );
                 })}
-                <button className="removed-tab" aria-pressed={archived} onClick={() => switchList(true)}>
-                  已移除 <small>{data.data ? removed.length : "—"}</small>
-                </button>
               </div>
             )}
             <div className="filters inventory-filter">
@@ -570,7 +582,15 @@ export default function Equipment({ gateway = false }) {
                   )}
                   {shown.length ? (
                     !gateway ? (
-                      <InstrumentRows rows={shown} selected={inspected?.id} pick={setFocus} />
+                      <InstrumentRows
+                        rows={shown}
+                        selected={inspected?.id}
+                        pick={setFocus}
+                        edit={openEditor}
+                        gateways={gateways.data}
+                        stale={!!sensors.error}
+                        deleted={afterDelete}
+                      />
                     ) : (
                       <div className="table-wrap inventory-table">
                         <table>
@@ -585,7 +605,15 @@ export default function Equipment({ gateway = false }) {
                           </thead>
                           <tbody>
                             {shown.map((r) => (
-                              <tr key={r.id}>
+                              <tr
+                                key={r.id}
+                                onDoubleClick={(event) => {
+                                  if (!event.target.closest("button,a")) {
+                                    clearNotice();
+                                    setEditor(r);
+                                  }
+                                }}
+                              >
                                 <td>
                                   {r.name}
                                   <small>
@@ -636,8 +664,6 @@ export default function Equipment({ gateway = false }) {
                     )
                   ) : keyword || category || status || installation || params.has("gateway_id") ? (
                     <Empty>没有匹配的设备</Empty>
-                  ) : archived ? (
-                    <Empty>暂无已移除的设备</Empty>
                   ) : search ? (
                     <Empty to="/research" action="查看安装记录">
                       范围内暂无在用设备
@@ -679,28 +705,8 @@ export default function Equipment({ gateway = false }) {
             stale={!!sensors.error}
             close={() => setFocus(null)}
             reload={sensors.reload}
-            edit={() => {
-              clearNotice();
-              if (mobile) setFocus(null);
-              setEditor(inspected);
-            }}
-            listingChanged={(result) => {
-              clearNotice();
-              const removing = !!result.removed_from_list_at;
-              setNotice(
-                removing ? "已将 " + result.id + " 移至“已移除”，采集不受影响。" : "已恢复设备 " + result.id,
-              );
-              setFocus(null);
-              setParams(
-                query({
-                  ...filters,
-                  gateway_id: params.get("gateway_id"),
-                  list: removing ? null : "removed",
-                }),
-                { replace: true },
-              );
-              sensors.reload();
-            }}
+            edit={() => openEditor(inspected)}
+            listingChanged={afterDelete}
           />
         )}
       </div>

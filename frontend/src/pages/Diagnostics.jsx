@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import { Link } from "react-router-dom";
 import { Activity, Mail, CircleCheck, CircleX, TriangleAlert, Server } from "lucide-react";
 import React, { useState } from "react";
@@ -88,7 +89,7 @@ export default function Diagnostics() {
                   <option value="">全部{title}</option>
                   {rows.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.name} · {r.id}
+                      {r.name} · {r.device_code ?? r.id}
                     </option>
                   ))}
                 </select>
@@ -267,7 +268,6 @@ function CommunicationEvents({ gateway, sensor }) {
   );
   return (
     <Panel title="通信事件">
-      <p className="scope-text">仅按网关、仪器筛选</p>
       <State state={data}>
         {(d) =>
           d.rows.length ? (
@@ -396,7 +396,7 @@ function RawDetail({ id, close }) {
                         <tr key={m.id}>
                           <td>{m.measurement_code}</td>
                           <td>
-                            {m.value} {m.unit}
+                            {displayReading(m,m.value)} {m.unit}
                           </td>
                           <td>{semanticsLabels[m.semantics] || "待核实"}</td>
                           <td>

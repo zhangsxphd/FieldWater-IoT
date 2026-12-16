@@ -38,7 +38,11 @@ export function DetailDrawer({ title, close, children }) {
     return () => node.close();
   }, []);
   return (
-    <dialog className="detail-drawer" ref={ref} aria-label={title} onCancel={close}>
+    <dialog className="detail-drawer" ref={ref} aria-label={title} onCancel={close} onClick={event=>{
+        if(event.target!==event.currentTarget) return;
+        const r=event.currentTarget.getBoundingClientRect();
+        if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)close();
+      }}>
       <header>
         <h2>{title}</h2>
         <button onClick={close} aria-label="关闭详情">

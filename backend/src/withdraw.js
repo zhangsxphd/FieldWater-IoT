@@ -25,9 +25,15 @@ export function migrateWithdrawal(db) {
         AND NOT EXISTS (SELECT 1 FROM dtu_thresholds WHERE gateway_id=g.id)
         AND NOT EXISTS (SELECT 1 FROM dtu_commands WHERE gateway_id=g.id OR sensor_id=s.id);
 
+  `);
+  protectProfiles(db);
+}
+
+export function protectProfiles(db, allowErasure = false) {
+  db.exec(`
     DROP TRIGGER profiles_no_delete;
     CREATE TRIGGER profiles_no_delete BEFORE DELETE ON protocol_profiles
-    WHEN NOT EXISTS (
+    WHEN ${allowErasure ? "NOT EXISTS (SELECT 1 FROM device_erasures WHERE sensor_id=OLD.sensor_id AND approved=1) AND" : ""} NOT EXISTS (
       SELECT 1 FROM unused_flow_registrations u JOIN operation_audit a ON a.entity_id=u.gateway_id
       WHERE u.profile_id=OLD.id AND a.id=(SELECT MAX(id) FROM operation_audit)
         AND a.entity_type='flow_registration' AND a.action='delete'
@@ -83,6 +89,9 @@ export function registerWithdrawal(app, db, { revoke, busy, sameOrigin, issue })
         db.prepare("DELETE FROM mqtt_enrollments WHERE sensor_id=?").run(sid);
         db.prepare("DELETE FROM sensors WHERE id=?").run(sid);
         db.prepare("DELETE FROM gateways WHERE id=?").run(imei);
+        db.prepare(`DELETE FROM operation_audit WHERE (entity_type IN ('gateway','flow_registration','mqtt_enrollment') AND entity_id=?)
+            OR (entity_type='sensor' AND entity_id=?) OR (entity_type='protocol_profile' AND entity_id=?)`)
+          .run(imei,sid,String(profile.id));
       }).immediate();
     } catch {
       if (retained) {

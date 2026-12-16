@@ -27,30 +27,50 @@ async function setup(t, enroll, hosted = true, readFlowPassword, revoke) {
   const detail = async () => (await app.inject({ url: "/api/devices/TEST-FM", headers })).json();
   const remove = (payload = { imei: meter.imei, confirm: meter.imei.slice(-4) }, extra = {}) =>
     app.inject({ method: "DELETE", url: "/api/instruments/" + meter.id, payload, headers: { ...headers, ...extra } });
-  const listing = (removed, extra = {}) => app.inject({
-    method: "PUT", url: "/api/devices/" + meter.id + "/listing", headers: { ...headers, ...extra },
-    payload: { gateway_id: meter.imei, removed },
-  });
-  return { db, post, detail, remove, listing };
+  const erase = (sid,payload,extra={}) => app.inject({method:"DELETE", url:"/api/devices/"+sid,headers:{...headers,...extra},payload});
+  return { db, post, detail, remove, erase };
 }
 
-test("list removal requires an authenticated same-origin operator and never withdraws MQTT access", async t => {
+test("permanent deletion is bound to the signed-in origin, gateway, registration and exact code", async t => {
   let revoked = 0;
-  const { db, post, detail, listing } = await setup(t, async () => "issued", true, undefined, async () => {
-    revoked++;
-    return "revoked";
+  const { db, post, detail, erase } = await setup(t, async () => "issued", true, undefined, async (imei,_,permanent) => {
+    assert.equal(imei,meter.imei);
+    assert.equal(permanent,true);
+    assert.equal(db.prepare("SELECT approved FROM device_erasures").pluck().get(),0);
+    return ++revoked===1 ? "retained" : "revoked";
   });
   assert.equal((await post()).statusCode, 201);
-  assert.equal((await listing(true, { cookie: "" })).statusCode, 401);
-  assert.equal((await listing(true, { origin: "" })).statusCode, 403);
-  assert.equal((await listing(true, { origin: "https://other.test" })).statusCode, 403);
-  const enrollment = db.prepare("SELECT * FROM mqtt_enrollments").get();
-  assert.equal((await listing(true)).statusCode, 200);
-  assert.ok((await detail()).removed_from_list_at);
-  assert.deepEqual(db.prepare("SELECT * FROM mqtt_enrollments").get(), enrollment);
-  assert.equal((await listing(false)).statusCode, 200);
-  assert.equal((await detail()).removed_from_list_at, null);
-  assert.equal(revoked, 0);
+  const key=(await detail()).registration_key;
+  const payload={gateway_id:meter.imei,confirm:meter.id,registration_key:key};
+  assert.equal((await erase(meter.id,payload,{cookie:""})).statusCode,401);
+  assert.equal((await erase(meter.id,payload,{origin:""})).statusCode,403);
+  assert.equal((await erase(meter.id,{...payload,confirm:"wrong"})).statusCode,400);
+  assert.equal((await erase(meter.id,{...payload,gateway_id:"wrong"})).statusCode,409);
+  assert.equal(revoked,0);
+  assert.equal((await erase(meter.id,payload)).statusCode,409);
+  assert.equal((await detail()).mqtt_setup,"issued");
+  assert.equal((await erase(meter.id,payload)).statusCode,200);
+  for (const table of ["sensors","gateways","protocol_profiles","operation_audit","mqtt_enrollments","device_erasures"])
+    assert.equal(db.prepare("SELECT count(*) FROM "+table).pluck().get(),0,table);
+  assert.equal((await post()).statusCode,201);
+  assert.equal((await erase(meter.id,payload)).statusCode,409);
+  assert.equal(revoked,2);
+});
+
+test("installation on creation is atomic and does not issue an account for an invalid plot", async t=>{
+  const issued=[];
+  const { db, post, detail }=await setup(t,async imei=>{issued.push(imei);return "issued"});
+  const registration={...meter,plot_id:"p",start_at:"2026-01-01T00:00:00Z",station_name:"Test",city:"Test city",freshness_seconds:90};
+  assert.equal((await post(registration)).statusCode,400);
+  assert.equal(db.prepare("select count(*) from gateways").pluck().get(),0);
+  assert.deepEqual(issued,[]);
+  await post({id:"e",name:"Experiment"},"/api/experiments");
+  await post({id:"p",experiment_id:"e",name:"Plot"},"/api/plots");
+  assert.equal((await post(registration)).statusCode,201);
+  const d=await detail();
+  assert.equal(d.installations[0].plot_id,"p");
+  assert.equal(d.station_name,"Test");
+  assert.equal(d.freshness_seconds,90);
 });
 
 test("single meter registration requires explicit hosted login, origin and template, issues once without seeding telemetry", async t => {
@@ -162,7 +182,7 @@ test("profile failure rolls back gateway, instrument and audits, local mode neve
   assert.equal(calls, 0);
 });
 
-test("withdrawing an unused meter requires login, same origin and exact binding; the original profile is archived", async t => {
+test("withdrawing an unused meter requires login, same origin and exact binding; unrelated profiles stay protected", async t => {
   const revoked = [];
   const { db, post, remove } = await setup(t, async () => "issued", true, null, async imei => {
     revoked.push(imei);
@@ -183,10 +203,8 @@ test("withdrawing an unused meter requires login, same origin and exact binding;
   for (const table of ["gateways","sensors","protocol_profiles","mqtt_enrollments"])
     assert.equal(db.prepare("SELECT COUNT(*) FROM " + table).pluck().get(), 1);
   assert.deepEqual(db.pragma("foreign_key_check"), []);
-  const archive = JSON.parse(db.prepare("SELECT before_json FROM operation_audit WHERE action='delete'").pluck().get());
-  assert.deepEqual(archive.profile, profile);
-  assert.equal(archive.gateway.id, meter.imei);
-  assert.equal(archive.sensor.id, meter.id);
+  assert.equal(db.prepare("SELECT COUNT(*) FROM operation_audit WHERE entity_id IN (?,?)").pluck().get(meter.imei,meter.id),0);
+  assert.equal(db.prepare("SELECT COUNT(*) FROM operation_audit WHERE entity_type='protocol_profile' AND entity_id=?").pluck().get(String(profile.id)),0);
   assert.equal((await post()).statusCode, 201);
   assert.throws(() => db.prepare("DELETE FROM protocol_profiles WHERE sensor_id=?").run(meter.id), /immutable/);
 });

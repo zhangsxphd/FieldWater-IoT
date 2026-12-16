@@ -74,6 +74,7 @@ export function fieldOverview(db, requested, time, { rows, plotId, strict = fals
     return {
       installation_id: installation.id,
       sensor_id: d.id,
+      device_code: d.device_code,
       name: d.name,
       type: d.type,
       reported_position: reportedPosition(db,d.id,d.gateway_id,installation.start_at,at),

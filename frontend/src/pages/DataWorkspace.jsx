@@ -1,3 +1,4 @@
+import { displayReading } from "../labels.js";
 import React, { useContext, useState } from "react";
 import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { Wifi, Clock, ShieldCheck, List, RotateCcw } from "lucide-react";
@@ -228,13 +229,6 @@ export default function DataWorkspace({ mode }) {
             {invalid}
           </p>
         )}
-        <p className="note">
-          {live && "实时状态始终显示最新读数。时间范围用于趋势、明细和导出。"}
-          {filters.time_basis === "measured_at"
-            ? "缺少采集时间的记录不参与本次查询。"
-            : "接收时间以服务器记录为准。"}
-          {search && "试验归属按实际采集时间和安装履历判断。"} 导出时间为 UTC。
-        </p>
       </Panel>
       {!invalid && (
         <State state={devices}>
@@ -328,7 +322,7 @@ function Results({ filters, mode }) {
 }
 function Statistics({ filters }) {
   const stats = useData("/telemetry/statistics?" + query(filters), 0);
-  const display = (v) => (v == null ? "—" : Number(v.toPrecision(7)) + " " + filters.unit);
+  const display = (v) => (v == null ? "—" : displayReading(filters,v,n=>Number(n.toPrecision(7))) + " " + filters.unit);
   return (
     <Panel title="完整查询范围统计">
       <State state={stats}>

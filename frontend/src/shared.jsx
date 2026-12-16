@@ -1,3 +1,4 @@
+import { displayReading } from "./labels.js";
 import React, { createContext, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api/requests.js";
@@ -164,7 +165,7 @@ export function MeasurementTable({ rows, compact=false }) {
                 {compact ? r.measurement_code : <>{r.sensor_name}<small>{r.measurement_code}</small></>}
               </td>
               <td>
-                {r.value} {r.unit}
+                {displayReading(r,r.value)} {r.unit}
               </td>
               <td>{fmt(r.measured_at)}</td>
               <td>{fmt(r.received_at)}</td>
