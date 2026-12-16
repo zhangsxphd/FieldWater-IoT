@@ -15,6 +15,7 @@ import { Alarms, Settings as SettingsPage } from "./pages/Operations.jsx";
 import { Empty, RuntimeMode, State, useData } from "./shared.jsx";
 import "./style.css";
 import "./styles/workspace.css";
+import "./styles/instruments.css";
 const FieldMap = React.lazy(() => import("./map/FieldMap.jsx"));
 function App() {
   const health = useData("/health", 30000, true);

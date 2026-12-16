@@ -21,6 +21,7 @@ import DtuManagement from "../components/DtuManagement.jsx";
 import RainPanel from "../components/RainPanel.jsx";
 import FlowConnection from "../components/FlowConnection.jsx";
 import { PlateManager } from "./Nameplates.jsx";
+import { readInstrument } from "../components/instrumentRead.js";
 import React, { useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import {
@@ -68,9 +69,7 @@ function Device({ d, data }) {
     if (busy) return;
     setFeedback({ busy: true });
     try {
-      await post("/instruments/" + encodeURIComponent(d.id) + "/read", {
-        measurement_code: d.rain ? "rainfall" : "flow_rate",
-      });
+      await readInstrument(d);
       setFeedback({ message: "已收到仪表回复。" });
       data.reload();
     } catch (e) {
@@ -80,7 +79,7 @@ function Device({ d, data }) {
   return (
     <>
       <div className="heading-actions">
-        <Link to="/devices">返回设备管理</Link>
+        <Link to={"/devices?" + query({ focus: d.id })}>返回设备管理</Link>
       </div>
       <Panel>
         <div className="device-banner">
@@ -101,7 +100,7 @@ function Device({ d, data }) {
             {(d.flow || d.rain) && (
               <button className="primary" disabled={busy} onClick={read}>
                 <PlayCircle size={17} />
-                {busy ? "正在采集…" : "立即采集"}
+                {busy ? "正在读表…" : "立即读取"}
               </button>
             )}
             <Link className="secondary" to={"/monitor?" + sensor}>

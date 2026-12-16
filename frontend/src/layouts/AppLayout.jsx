@@ -5,17 +5,16 @@ import {
   Bell,
   ChartNoAxesColumn,
   ChartPie,
-  ChevronDown,
   Download,
   FlaskConical,
   House,
   Landmark,
   Leaf,
   LogOut,
+  Monitor,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
-  Server,
   Settings,
   TrendingUp,
   UserRound,
@@ -32,7 +31,7 @@ export const monitorTabs = [
 ];
 const navigation = [
   ["/", "首页总览", House, "首页"],
-  ["/devices", "设备管理", Server, "设备"],
+  ["/devices", "设备管理", Monitor, "设备"],
   ["/research", "试验管理", FlaskConical, "试验"],
   ["/monitor", "监测数据", ChartNoAxesColumn, "监测"],
   ["/alarms", "告警管理", Bell, "告警"],
@@ -49,7 +48,7 @@ async function signOut() {
 }
 
 export default function AppLayout({ mode, children }) {
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
   const { catalog } = useScope();
   const [compact, toggle] = useState(false);
   const demo = mode === "demo";
@@ -77,42 +76,18 @@ export default function AppLayout({ mode, children }) {
         </Link>
         <nav aria-label="主导航">
           {navigation.map(([url, name, Icon, short]) => (
-            <React.Fragment key={url}>
-              <Link
-                to={url}
-                title={name}
-                aria-label={name}
-                aria-current={current === url ? "page" : undefined}
-                className={(current === url ? "active " : "") + (url === "/diagnostics" ? "maintenance" : "")}
-              >
-                <Icon size={21} />
-                <span>{name}</span>
-                <small>{short}</small>
-                {url === "/diagnostics" && <ChevronDown size={16} />}
-              </Link>
-              {url === "/monitor" && monitoring && (
-                <div className="subnav">
-                  {monitorTabs.map(([path, title]) => (
-                    <Link to={path + search} className={pathname === path ? "active" : ""} key={path}>
-                      {title}
-                    </Link>
-                  ))}
-                </div>
-              )}
-              {url === "/diagnostics" && (
-                <div className="subnav">
-                  <Link className={pathname === "/diagnostics" ? "active" : ""} to="/diagnostics">
-                    接收诊断
-                  </Link>
-                  <Link
-                    className={pathname === "/maintenance/system" ? "active" : ""}
-                    to="/maintenance/system"
-                  >
-                    系统运维
-                  </Link>
-                </div>
-              )}
-            </React.Fragment>
+            <Link
+              key={url}
+              to={url}
+              title={name}
+              aria-label={name}
+              aria-current={current === url ? "page" : undefined}
+              className={(current === url ? "active " : "") + (url === "/diagnostics" ? "maintenance" : "")}
+            >
+              <Icon size={21} />
+              <span>{name}</span>
+              <small>{short}</small>
+            </Link>
           ))}
         </nav>
       </aside>

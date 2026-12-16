@@ -3,8 +3,9 @@ import { useScope } from "../layouts/Scope.jsx";
 import { FormDialog, MetricCard } from "../components/WorkspaceKit.jsx";
 import { displayName } from "../labels.js";
 import AddInstrument, { MqttAccount } from "../components/AddInstrument.jsx";
-import React, { useContext, useState } from "react";
-import { Bell, CloudRain, Grid2X2, Plus, RotateCcw, Server, Waves, Wifi, Gauge, Search } from "lucide-react";
+import InstrumentPanel, { InstrumentRows } from "../components/InstrumentPanel.jsx";
+import React, { useContext, useEffect, useState } from "react";
+import { Wrench, Plus, RotateCcw, Monitor, Wifi, Search } from "lucide-react";
 import { Navigate, useSearchParams } from "react-router-dom";
 import {
   api,
@@ -100,7 +101,7 @@ function DeleteFlow({ target, close, done }) {
   );
 }
 
-const icons = { electromagnetic_flow: Waves, rainfall: CloudRain, water_level: Gauge };
+const narrow = window.matchMedia("(max-width: 1020px)");
 export default function Equipment({ gateway = false }) {
   const { catalog, filters, to, search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
@@ -108,7 +109,18 @@ export default function Equipment({ gateway = false }) {
   const [category, choose] = useState("");
   const [status, filterStatus] = useState("");
   const [installation, installed] = useState("");
-  const [page, setPage] = useState(0);
+  const [page, setPage] = useState(null);
+  const [mobile, setMobile] = useState(narrow.matches);
+  useEffect(() => {
+    const resize = () => setMobile(narrow.matches);
+    narrow.addEventListener("change", resize);
+    return () => narrow.removeEventListener("change", resize);
+  }, []);
+  const [focus, setFocus] = useState(undefined);
+  function firstPage() {
+    setPage(0);
+    setFocus(undefined);
+  }
   const [params, setParams] = useSearchParams();
   const tab = gateway ? "gateways" : "sensors";
   const gateways = useData("/gateways", 30000, true);
@@ -141,7 +153,7 @@ export default function Equipment({ gateway = false }) {
     choose("");
     filterStatus("");
     installed("");
-    setPage(0);
+    firstPage();
   }
   function closeAdd() {
     const next = new URLSearchParams(params);
@@ -182,12 +194,29 @@ export default function Equipment({ gateway = false }) {
       (!category || r.type === category) &&
       (!status || (gateway ? r.status : r.gateway_status) === status || r.data_status === status) &&
       (!installation || Boolean(r.installation) === (installation === "installed")) &&
-      [r.name, r.id, r.model, r.gateway_id].some((v) =>
-        v?.toLowerCase().includes(keyword.trim().toLowerCase()),
-      ),
+      [
+        r.name,
+        r.id,
+        r.model,
+        r.gateway_id,
+        r.location,
+        r.installation?.plot_name,
+        r.installation?.experiment_name,
+        r.installation?.site_name,
+      ].some((v) => v?.toLowerCase().includes(keyword.trim().toLowerCase())),
   );
-  const current = Math.min(page, Math.max(0, Math.ceil(displayed.length / 20) - 1));
+  const preferred = focus === undefined && page == null ? (params.get("focus") ?? undefined) : focus;
+  const at = displayed.findIndex((r) => r.id === preferred);
+  const current = Math.min(
+    page ?? Math.floor(Math.max(0, at) / 20),
+    Math.max(0, Math.ceil(displayed.length / 20) - 1),
+  );
   const shown = displayed.slice(current * 20, (current + 1) * 20);
+  const inspected = gateway
+    ? null
+    : preferred === undefined && !mobile
+      ? shown[0]
+      : shown.find((r) => r.id === preferred);
   const ownership = ["plot_id", "experiment_id", "site_id"].find((k) => filters[k]);
   const actions = (
     <>
@@ -219,61 +248,10 @@ export default function Equipment({ gateway = false }) {
           </div>
         </div>
       ) : (
-        <div className="heading-actions">{actions}</div>
-      )}
-      {!gateway && (
-        <>
-          <div className="choice-tabs" role="group" aria-label="仪器类型筛选">
-            {[["", "全部设备"], ...Object.entries(types)].map(([key, label]) => {
-              const Icon = icons[key] || Grid2X2;
-              return (
-                <button
-                  key={key}
-                  aria-pressed={category === key}
-                  onClick={() => {
-                    choose(key);
-                    setPage(0);
-                  }}
-                >
-                  <Icon size={21} />
-                  {label}（{data.data ? rows.filter((r) => !key || r.type === key).length : "—"}）
-                </button>
-              );
-            })}
-          </div>
-          <div className="metrics-strip">
-            <MetricCard
-              icon={Server}
-              label="仪器总数"
-              tone="forest"
-              value={data.data?.length ?? "—"}
-              unit="台"
-              onClick={reset}
-            />
-            <MetricCard
-              icon={Wifi}
-              label="通信在线"
-              tone="blue"
-              value={data.data?.filter((r) => r.gateway_status === "online").length ?? "—"}
-              unit="台"
-              onClick={() => {
-                filterStatus("online");
-                setPage(0);
-              }}
-            />
-            <MetricCard
-              icon={Bell}
-              label="未安装"
-              tone="amber"
-              value={data.data?.filter((r) => !r.installation).length ?? "—"}
-              unit="台"
-              onClick={() => {
-                reset();
-                installed("missing");
-              }}
-            />
-          </div>
-        </>
+        <div className="heading-actions">
+          <h2>设备管理</h2>
+          {actions}
+        </div>
       )}
       {adding && (
         <AddInstrument
@@ -281,6 +259,10 @@ export default function Equipment({ gateway = false }) {
           reload={(result) => {
             reset();
             setSaved(result);
+            if (!mobile) {
+              setPage(null);
+              setFocus(result.id);
+            }
             gateways.reload();
             sensors.reload();
           }}
@@ -318,6 +300,7 @@ export default function Equipment({ gateway = false }) {
           done={() => {
             setSaved(null);
             setRemoval(null);
+            setFocus(undefined);
             setNotice("已删除流量计 " + removal.id + " 和独占网关，本站接入权限已撤销。");
             gateways.reload();
             sensors.reload();
@@ -412,274 +395,280 @@ export default function Equipment({ gateway = false }) {
           </form>
         </FormDialog>
       )}
-      <Panel>
-        <div className="filters inventory-filter">
-          <div className="search-box">
-            <Search size={17} />
-            <input
-              type="search"
-              aria-label="搜索设备"
-              placeholder="搜索设备名称、编号、型号或 IMEI"
-              value={keyword}
-              onChange={(e) => {
-                find(e.target.value);
-                setPage(0);
-              }}
-            />
-          </div>
-          <select
-            aria-label="设备状态"
-            value={status}
-            onChange={(e) => {
-              filterStatus(e.target.value);
-              setPage(0);
-            }}
-          >
-            <option value="">全部状态</option>
-            <optgroup label="通信状态">
-              {["online", "offline", "pending", "communication_error", "timeout_unconfigured"].map((k) => (
-                <option key={k} value={k}>
-                  {labels[k]}
-                </option>
-              ))}
-            </optgroup>
-            {!gateway && (
-              <optgroup label="数据状态">
-                {["fresh", "no_data", "stale", "unverified", "invalid_data", "freshness_unconfigured"].map(
-                  (k) => (
-                    <option key={k} value={k}>
-                      {labels[k]}
-                    </option>
-                  ),
-                )}
-              </optgroup>
-            )}
-          </select>
+      <div className={gateway ? "gateway-list" : "inventory-layout"} data-open={!!inspected}>
+        <div>
           {!gateway && (
-            <select
-              aria-label="设备归属"
-              value={ownership ? ownership + ":" + filters[ownership] : installation}
-              onChange={(e) => {
-                const [key, id] = e.target.value.split(":");
-                installed(id ? "" : key);
-                setPage(0);
-                setParams(query({ gateway_id: params.get("gateway_id"), ...(id && { [key]: id }) }));
-              }}
-            >
-              <option value="">全部归属</option>
-              <option value="missing">未安装</option>
-              <option value="installed">已安装</option>
-              {[
-                ["sites", "基地", "site_id"],
-                ["experiments", "试验", "experiment_id"],
-                ["plots", "小区", "plot_id"],
-              ].map(([list, title, key]) => (
-                <optgroup label={title} key={list}>
-                  {catalog.data?.[list].map((r) => (
-                    <option key={r.id} value={key + ":" + r.id}>
-                      {r.experiment_name && r.experiment_name + " / "}
-                      {displayName(r)}
-                    </option>
-                  ))}
+            <div className="metrics-strip">
+              <MetricCard
+                icon={Monitor}
+                label="仪器总数"
+                tone="forest"
+                value={data.data?.length ?? "—"}
+                unit="台"
+                onClick={reset}
+              />
+              <MetricCard
+                icon={Wifi}
+                label="通信在线"
+                tone="green"
+                value={data.data?.filter((r) => r.gateway_status === "online").length ?? "—"}
+                unit="台"
+                onClick={() => {
+                  filterStatus("online");
+                  firstPage();
+                }}
+              />
+              <MetricCard
+                icon={Wrench}
+                label="未安装"
+                tone="neutral"
+                value={data.data?.filter((r) => !r.installation).length ?? "—"}
+                unit="台"
+                onClick={() => {
+                  reset();
+                  installed("missing");
+                }}
+              />
+            </div>
+          )}
+          <Panel>
+            {!gateway && (
+              <div className="inventory-tabs" role="group" aria-label="仪器类型筛选">
+                {[
+                  ["", "全部设备"],
+                  ...["electromagnetic_flow", "rainfall", "water_level"].map((k) => [k, types[k]]),
+                ].map(([key, label]) => {
+                  return (
+                    <button
+                      key={key}
+                      aria-pressed={category === key}
+                      onClick={() => {
+                        choose(key);
+                        firstPage();
+                      }}
+                    >
+                      {label}
+                      <small>{data.data ? rows.filter((r) => !key || r.type === key).length : "—"}</small>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className="filters inventory-filter">
+              <div className="search-box">
+                <Search size={17} />
+                <input
+                  type="search"
+                  aria-label="搜索设备"
+                  placeholder={gateway ? "名称、编号或型号" : "名称、编号、IMEI、试验或小区"}
+                  value={keyword}
+                  onChange={(e) => {
+                    find(e.target.value);
+                    firstPage();
+                  }}
+                />
+              </div>
+              <select
+                aria-label="设备状态"
+                value={status}
+                onChange={(e) => {
+                  filterStatus(e.target.value);
+                  firstPage();
+                }}
+              >
+                <option value="">全部状态</option>
+                <optgroup label="通信状态">
+                  {["online", "offline", "pending", "communication_error", "timeout_unconfigured"].map(
+                    (k) => (
+                      <option key={k} value={k}>
+                        {labels[k]}
+                      </option>
+                    ),
+                  )}
                 </optgroup>
-              ))}
-            </select>
-          )}
-          <button onClick={reset}>
-            <RotateCcw size={15} />
-            重置
-          </button>
-        </div>
-        <State state={data}>
-          {() => (
-            <>
-              {tab === "sensors" && params.get("gateway_id") && (
-                <p className="note">
-                  当前网关：{params.get("gateway_id")}{" "}
-                  <button onClick={() => setParams({ ...filters, tab: "sensors" })}>查看全部</button>
-                </p>
-              )}
-              {shown.length ? (
-                <div className={"table-wrap inventory-table" + (tab === "sensors" ? " mobile-list" : "")}>
-                  <table>
-                    <thead>
-                      <tr>
-                        {(tab === "gateways"
-                          ? ["网关", "通信方式", "通信状态", "最近有效通信", "关联仪器", "操作"]
-                          : [
-                              "设备名称",
-                              "设备类型",
-                              "设备编号",
-                              "IMEI / 网关",
-                              "所属小区",
-                              "最新读数",
-                              "通信状态",
-                              "数据状态",
-                              "安装状态",
-                              "有效接收",
-                              "操作",
-                            ]
-                        ).map((x) => (
-                          <th key={x}>{x}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {shown.map((r) => (
-                        <tr key={r.id}>
-                          <td>
-                            {tab === "sensors" ? (
-                              <Link to={"/devices/" + encodeURIComponent(r.id)}>{r.name}</Link>
-                            ) : (
-                              r.name
-                            )}
-                            {gateway && (
-                              <small>
-                                {r.id} {r.model}
-                              </small>
-                            )}
-                          </td>
-                          {tab === "gateways" ? (
-                            <>
-                              <td>{r.transport || "待核实"}</td>
-                              <td>
-                                <Status value={r.status} />
-                              </td>
-                              <td>{fmt(r.last_contact)}</td>
-                              <td>
-                                <Link to={"/devices?tab=sensors&gateway_id=" + encodeURIComponent(r.id)}>
-                                  {r.sensor_count} 台
-                                </Link>
-                              </td>
-                            </>
-                          ) : (
-                            <>
-                              <td>
-                                <span className="type-cell">
-                                  {React.createElement(icons[r.type] || Server, { size: 17 })}
-                                  {types[r.type]}
-                                </span>
-                              </td>
-                              <td>{r.id}</td>
-                              <td>
-                                <Link title={r.gateway_name} to="/maintenance/gateways">
-                                  {r.gateway_id}
-                                </Link>
-                              </td>
-                              <td
-                                title={
-                                  r.installation &&
-                                  [r.installation.site_name, r.installation.experiment_name]
-                                    .filter(Boolean)
-                                    .join(" / ")
-                                }
-                              >
-                                {r.installation?.plot_name || "—"}
-                              </td>
-                              <td>
-                                {r.metrics.map((m) => (
-                                  <span
-                                    className="cell-reading"
-                                    key={JSON.stringify([m.measurement_code, m.unit])}
-                                    title={m.measurement_code}
-                                  >
-                                    {m.preview?.value ?? m.latest_value ?? "—"} {m.unit}
-                                    {m.preview && (m.preview.stale ? " · 待核实，已过期" : " · 待核实")}
-                                  </span>
-                                ))}
-                                {!r.metrics.length && "—"}
-                              </td>
-                              <td>
-                                <Status value={r.gateway_status} />
-                              </td>
-                              <td
-                                title={
-                                  r.freshness_seconds
-                                    ? "默认时效 " + r.freshness_seconds + " 秒"
-                                    : "默认时效未配置"
-                                }
-                              >
-                                <Status value={r.data_status} />
-                              </td>
-                              <td>
-                                <span className={"status " + (r.installation ? "valid" : "unverified")}>
-                                  {r.installation ? "已安装" : "未安装"}
-                                </span>
-                              </td>
-                              <td>{fmt(r.last_valid_received_at)}</td>
-                            </>
-                          )}
-                          <td>
-                            <div className="row-actions text-actions">
-                              <button
-                                onClick={() => {
-                                  clearNotice();
-                                  setEditor(r);
-                                  setError("");
-                                }}
-                              >
-                                修改
-                              </button>
-                              {hosted && (tab === "gateways" ? r.flow_sensor : r.flow) && (
-                                <button
-                                  className="withdraw-button"
-                                  onClick={() => {
-                                    clearNotice();
-                                    setRemoval(
-                                      tab === "gateways"
-                                        ? { id: r.flow_sensor, imei: r.id }
-                                        : { id: r.id, imei: r.gateway_id },
-                                    );
-                                  }}
-                                >
-                                  删除
-                                </button>
-                              )}
-                              <Link
-                                to={
-                                  "/diagnostics?" +
-                                  (tab === "gateways" ? "gateway_id=" : "sensor_id=") +
-                                  encodeURIComponent(r.id)
-                                }
-                              >
-                                接收记录
-                              </Link>
-                              {tab === "sensors" && (
-                                <Link to={"/monitor?sensor_id=" + encodeURIComponent(r.id)}>监测</Link>
-                              )}
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : keyword || category || status || installation || params.has("gateway_id") ? (
-                <Empty>没有匹配的设备</Empty>
-              ) : search ? (
-                <Empty to="/research" action="查看安装记录">
-                  范围内暂无在用设备
-                </Empty>
-              ) : (
-                <Empty
-                  hint={
-                    tab === "gateways"
-                      ? "单表设备可直接添加仪器，系统会自动关联。"
-                      : "点击「添加仪器」，填写仪器编号和设备 IMEI。"
-                  }
-                  to={tab === "gateways" ? "/devices?add=1" : undefined}
-                  action="添加仪器"
+                {!gateway && (
+                  <optgroup label="数据状态">
+                    {[
+                      "fresh",
+                      "no_data",
+                      "stale",
+                      "unverified",
+                      "invalid_data",
+                      "freshness_unconfigured",
+                    ].map((k) => (
+                      <option key={k} value={k}>
+                        {labels[k]}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+              {!gateway && (
+                <select
+                  aria-label="设备归属"
+                  value={ownership ? ownership + ":" + filters[ownership] : installation}
+                  onChange={(e) => {
+                    const [key, ...parts] = e.target.value.split(":");
+                    const id = parts.join(":");
+                    installed(id ? "" : key);
+                    firstPage();
+                    setParams(query({ gateway_id: params.get("gateway_id"), ...(id && { [key]: id }) }));
+                  }}
                 >
-                  {tab === "gateways" ? "暂无网关" : "暂无关联仪器"}
-                </Empty>
+                  <option value="">全部归属</option>
+                  <option value="missing">未安装</option>
+                  <option value="installed">已安装</option>
+                  {[
+                    ["sites", "基地", "site_id"],
+                    ["experiments", "试验", "experiment_id"],
+                    ["plots", "小区", "plot_id"],
+                  ].map(([list, title, key]) => (
+                    <optgroup label={title} key={list}>
+                      {catalog.data?.[list].map((r) => (
+                        <option key={r.id} value={key + ":" + r.id}>
+                          {r.experiment_name && r.experiment_name + " / "}
+                          {displayName(r)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  ))}
+                </select>
               )}
-              {!!shown.length && (
-                <Pagination data={{ total: displayed.length, limit: 20 }} page={current} setPage={setPage} />
+              <button onClick={reset}>
+                <RotateCcw size={15} />
+                重置
+              </button>
+            </div>
+            <State state={data}>
+              {() => (
+                <>
+                  {tab === "sensors" && params.get("gateway_id") && (
+                    <p className="note">
+                      当前网关：{params.get("gateway_id")}{" "}
+                      <button onClick={() => setParams({ ...filters, tab: "sensors" })}>查看全部</button>
+                    </p>
+                  )}
+                  {shown.length ? (
+                    !gateway ? (
+                      <InstrumentRows rows={shown} selected={inspected?.id} pick={setFocus} />
+                    ) : (
+                      <div className="table-wrap inventory-table">
+                        <table>
+                          <thead>
+                            <tr>
+                              {["网关", "通信方式", "通信状态", "最近有效通信", "关联仪器", "操作"].map(
+                                (x) => (
+                                  <th key={x}>{x}</th>
+                                ),
+                              )}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {shown.map((r) => (
+                              <tr key={r.id}>
+                                <td>
+                                  {r.name}
+                                  <small>
+                                    {r.id} {r.model}
+                                  </small>
+                                </td>
+                                <td>{r.transport || "待核实"}</td>
+                                <td>
+                                  <Status value={r.status} />
+                                </td>
+                                <td>{fmt(r.last_contact)}</td>
+                                <td>
+                                  <Link to={"/devices?tab=sensors&gateway_id=" + encodeURIComponent(r.id)}>
+                                    {r.sensor_count} 台
+                                  </Link>
+                                </td>
+                                <td>
+                                  <div className="row-actions text-actions">
+                                    <button
+                                      onClick={() => {
+                                        clearNotice();
+                                        setEditor(r);
+                                      }}
+                                    >
+                                      修改
+                                    </button>
+                                    {hosted && r.flow_sensor && (
+                                      <button
+                                        className="withdraw-button"
+                                        onClick={() => {
+                                          clearNotice();
+                                          setRemoval({ id: r.flow_sensor, imei: r.id });
+                                        }}
+                                      >
+                                        删除
+                                      </button>
+                                    )}
+                                    <Link to={"/diagnostics?gateway_id=" + encodeURIComponent(r.id)}>
+                                      接收记录
+                                    </Link>
+                                  </div>
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  ) : keyword || category || status || installation || params.has("gateway_id") ? (
+                    <Empty>没有匹配的设备</Empty>
+                  ) : search ? (
+                    <Empty to="/research" action="查看安装记录">
+                      范围内暂无在用设备
+                    </Empty>
+                  ) : (
+                    <Empty
+                      hint={
+                        tab === "gateways"
+                          ? "单表设备可直接添加仪器，系统会自动关联。"
+                          : "点击「添加仪器」，填写仪器编号和设备 IMEI。"
+                      }
+                      to={tab === "gateways" ? "/devices?add=1" : undefined}
+                      action="添加仪器"
+                    >
+                      {tab === "gateways" ? "暂无网关" : "暂无关联仪器"}
+                    </Empty>
+                  )}
+                  {!!shown.length && (
+                    <Pagination
+                      data={{ total: displayed.length, limit: 20 }}
+                      page={current}
+                      setPage={(n) => {
+                        setFocus(undefined);
+                        setPage(n);
+                      }}
+                    />
+                  )}
+                </>
               )}
-            </>
-          )}
-        </State>
-      </Panel>
+            </State>
+          </Panel>
+        </div>
+        {inspected && (
+          <InstrumentPanel
+            row={inspected}
+            key={inspected.id}
+            gateway={gateways.data?.find((g) => g.id === inspected.gateway_id)}
+            mobile={mobile}
+            stale={!!sensors.error}
+            close={() => setFocus(null)}
+            reload={sensors.reload}
+            edit={() => {
+              clearNotice();
+              if (mobile) setFocus(null);
+              setEditor(inspected);
+            }}
+            remove={() => {
+              clearNotice();
+              setRemoval({ id: inspected.id, imei: inspected.gateway_id });
+            }}
+          />
+        )}
+      </div>
     </>
   );
 }

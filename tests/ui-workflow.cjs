@@ -119,11 +119,8 @@ const root = resolve(__dirname, "..");
       await page.locator("tbody").getByText("无有效数据", { exact: true }).count(),
       2,
     );
-    await page
-      .locator("tr")
-      .filter({ hasText: "qa-sensor-b" })
-      .getByRole("button", { name: "修改", exact: true })
-      .click();
+    await page.getByRole("button", {name:"选择 qa-sensor-b"}).click();
+    await page.locator(".instrument-panel").getByRole("button", {name:"修改"}).click();
     const edit = page.getByRole("dialog", { name: "修改仪器" });
     await edit.waitFor();
     assert.equal(await edit.evaluate(node => node.matches(":modal")), true);
@@ -134,11 +131,8 @@ const root = resolve(__dirname, "..");
     await page.getByText("信息已更新", { exact: true }).waitFor();
     await edit.waitFor({ state: "detached" });
     // Real form workflows write only into this script's temporary database.
-    await page
-      .locator("tr")
-      .filter({ hasText: "qa-sensor-a" })
-      .getByRole("link", { name: "隔离仪器A", exact: true })
-      .click();
+    await page.getByRole("button", {name:"选择 qa-sensor-a"}).click();
+    await page.locator(".instrument-panel").getByRole("link", {name:"完整详情"}).click();
     await page.getByRole("link",{name:"协议档案",exact:true}).click();
     await page
       .getByRole("button", { name: "新增档案版本", exact: true })
@@ -285,7 +279,7 @@ const root = resolve(__dirname, "..");
     await page.locator('[data-feature="a"]').click();
     assert.equal(new URL(page.url()).searchParams.has("plot_id"),false);
     await page.locator("nav").getByRole("link",{name:"设备管理"}).click();
-    await page.getByText("隔离仪器B",{exact:true}).waitFor();
+    await page.locator(".instrument-list").getByRole("button",{name:"选择 qa-sensor-b"}).waitFor();
     assert.equal(await page.locator("tbody tr").count(),2);
     await page.getByLabel("设备归属").selectOption("missing");
     assert.equal(await page.locator("tbody tr").count(),1);

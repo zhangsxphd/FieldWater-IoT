@@ -3,9 +3,10 @@ import { useScope } from "../layouts/Scope.jsx";
 import React, { useContext, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Activity, CloudRain, Gauge, Waves } from "lucide-react";
-import { Panel, RuntimeMode, Status, fmt, post, query, types } from "../shared.jsx";
+import { Panel, RuntimeMode, Status, fmt, query, types } from "../shared.jsx";
 import { RainVoltage } from "./RainPanel.jsx";
 import "./live-readings.css";
+import { readCode, readInstrument } from "./instrumentRead.js";
 
 const names = {
   flow_rate: "瞬时流量",
@@ -25,7 +26,7 @@ const number = new Intl.NumberFormat("zh-CN", { maximumSignificantDigits: 7, use
 const instrument = (row) =>
   row.name.endsWith(" " + row.id) || row.name === row.id ? row.name : row.name + " · " + row.id;
 
-function Reading({ metric, previous }) {
+export function Reading({ metric, previous }) {
   const { preview, latest_value: valid, data_status: status } = metric;
   const value = preview?.value ?? valid;
   const received = preview?.received_at ?? metric.last_valid_received_at;
@@ -77,7 +78,7 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
     .sort((a, b) => Number(hasValue(b)) - Number(hasValue(a)));
   const flow = hosted && rows.find((r) => r.flow)?.flow;
   const rain = hosted && rows.find((r) => r.rain)?.rain;
-  const direct = hosted && (selected?.flow || selected?.rain);
+  const direct = hosted && readCode(selected, code);
   const rainLink = selected?.rain || (!flow && rain);
   const schedule = rainLink || flow;
   const busy = request?.busy;
@@ -88,15 +89,11 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
     setRequest(null);
     setParams(query({ ...filters, sensor_id: id, measurement_code, unit }), { replace: true });
   }
-  async function read(event) {
-    event.preventDefault();
-    if (busy) return;
-    if (!direct) return reload();
+  async function read() {
+    if (busy || !direct) return;
     setRequest({ scope, busy: true });
     try {
-      const result = await post("/instruments/" + encodeURIComponent(sensor) + "/read", {
-        measurement_code: code || (selected.rain ? "rainfall" : "flow_rate"),
-      });
+      const result = await readInstrument(selected, code);
       setRequest({ scope, result });
       reload();
     } catch (e) {
@@ -132,7 +129,7 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
         )
       }
     >
-      <form className="filters live-filters" onSubmit={read}>
+      <div className="filters live-filters">
         <label>
           仪器
           <select
@@ -172,15 +169,20 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
             ))}
           </select>
         </label>
-        <button className="primary" disabled={busy || !visible.length}>
-          {busy ? "正在读表…" : direct ? "查询" : "刷新列表"}
+        {direct && (
+          <button type="button" className="primary" disabled={busy || !visible.length} onClick={read}>
+            {busy ? "正在读表…" : "立即读取"}
+          </button>
+        )}
+        <button type="button" className={direct ? "" : "primary"} disabled={busy} onClick={reload}>
+          刷新列表
         </button>
         {(sensor || chosen) && (
           <button type="button" disabled={busy} onClick={() => change("", "")}>
             查看全部
           </button>
         )}
-      </form>
+      </div>
       {stale && <p className="scope-warning">刷新中断，以下为上次结果。</p>}
       <div className="live-note" role="status">
         {feedback?.error ? (
@@ -190,11 +192,11 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
         ) : feedback?.busy ? (
           "正在等仪表回复，已有数值为上次读数。"
         ) : returned ? (
-          "已收到本次查询的仪表回复。"
+          "已收到本次读取的仪表回复。"
         ) : direct ? (
-          "点击查询立即读这台表，无需等到下一轮定时采集。"
+          "立即读取会向当前仪器发送一次读表请求。"
         ) : schedule ? (
-          "选择一台已授权的仪器，即可查询当前读数。"
+          "选择一台已授权的仪器，即可立即读取。"
         ) : (
           "显示各仪器最近收到的读数。"
         )}
