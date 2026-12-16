@@ -372,3 +372,41 @@ body:has(dialog[open]) {overflow:hidden}
   .live-matrix time::before {content:"接收 "}
   .live-matrix button {grid-column:3}
 }
+
+.project-list,.project-group {min-width:0}
+.project-group summary {padding:5px;color:var(--muted);font-size:13px;font-weight:600;cursor:pointer;overflow-wrap:anywhere}
+.project-group button {width:100%;margin-top:6px}
+.project-group button svg {width:18px}
+.project-list select,.trial-actions>* {min-width:0;max-width:100%}
+.plot-picker a {font-weight:600;font-size:13px;white-space:nowrap;padding:6px}
+.assignment-context {margin:0;background:var(--wash);color:var(--ink);padding:10px 12px;border-radius:9px;font-weight:600;overflow-wrap:anywhere}
+.plot-inspector {grid-column:1/-1;min-width:0;overflow-wrap:anywhere}
+.plot-inspector h3 {font-size:21px;margin:0}
+.plot-inspector .note {margin:8px 0 14px}
+.plot-inspector .row-actions a {font-size:14px;font-weight:600}
+.plot-device {display:grid;gap:9px}
+.plot-device+.plot-device {margin-top:15px;border-top:1px solid var(--edge);padding-top:15px}
+.plot-device>a {font-weight:650}
+.plot-device>div:not(.row-actions) {display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 9px;color:var(--muted);font-size:13px}
+.plot-device strong {color:var(--ink);font-size:17px}
+.plot-device small {grid-column:1/-1;font-size:12px}
+@media(min-width:901px) and (max-width:1250px) {
+  .trial-grid:has(.plot-inspector)>.panel:first-child {grid-row:1/3;align-self:start}
+  .trial-grid>aside:has(.plot-inspector) {grid-column:2}
+  .plot-inspector {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gutter)}
+}
+@media(max-width:900px) {
+  .project-group {grid-column:1/-1}
+  .project-group button {padding:10px}
+  .project-list {gap:6px}
+  .project-list .search-box {min-width:0}
+  .plot-inspector {scroll-margin-top:160px}
+}
+@media(max-width:600px) {
+  .workspace-main .trial-center .choice-tabs {display:flex;gap:0}
+  .workspace-main .trial-center .choice-tabs button {font-size:13px;gap:4px;padding:12px 2px}
+  .trial-actions {gap:7px}
+  .trial-actions>* {padding:8px 4px;font-size:13px}
+  .trial-actions select {flex:1.3}
+  .trial-actions .primary {white-space:nowrap}
+}

@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Link, useSearchParams, useNavigate } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Server,
   Wifi,
@@ -11,15 +11,15 @@ import {
   Map as MapIcon,
   LayoutGrid,
   Link2,
-  PencilLine,
   Search,
   History,
   ChartNoAxesColumn,
 } from "lucide-react";
 import { useScope } from "../layouts/Scope.jsx";
-import { useData, State, Panel, Empty, Refresh, fmt, query, post, localInput } from "../shared.jsx";
+import { useData, State, Status, Panel, Empty, Refresh, fmt, query, post, localInput } from "../shared.jsx";
 import { FormDialog } from "../components/WorkspaceKit.jsx";
 import { displayName, displayText } from "../labels.js";
+import { metricTitle } from "../components/LiveReadings.jsx";
 import Canvas from "../map/Canvas.jsx";
 
 const localNow = () => {
@@ -28,7 +28,6 @@ const localNow = () => {
 };
 const tabs = [
   ["overview", "试验概况", LayoutGrid],
-  ["layout", "田块布局", MapIcon],
   ["plots", "小区管理", Layers],
   ["instruments", "关联仪器", Link2],
 ];
@@ -43,18 +42,20 @@ const names = {
 
 export default function Research() {
   const { catalog } = useScope();
-  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [term, find] = useState("");
-  const [site, setSite] = useState(params.get("site_id") || "");
+  const site = params.get("site_id") || "";
   const [editor, setEditor] = useState(null),
     [closing, setClosing] = useState(null);
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(""),
     [success, setSuccess] = useState("");
   const [target, selectTarget] = useState("");
+  const [assignmentProject, setAssignmentProject] = useState(null);
+  const [plotRevision, refreshPlot] = useState(0);
   const [assignments, assign] = useState([]);
   const devices = useData("/dashboard/readings", 30000, true);
+  const canAssign = !!devices.data?.length && !devices.error;
   const installed = useData("/installations", 30000, true);
   const { sites = [], experiments = [], plots = [] } = catalog.data || {};
   const sensor = params.get("sensor_id");
@@ -62,24 +63,41 @@ export default function Research() {
     (r) => (!site || r.site_id === site) && displayName(r).toLowerCase().includes(term.trim().toLowerCase()),
   );
   const currentDevice = devices.data?.find((r) => r.id === sensor);
-  const wanted = params.get("experiment_id") || currentDevice?.installation?.experiment_id;
+  const wanted =
+    params.get("experiment_id") ||
+    plots.find((p) => p.id === params.get("plot_id"))?.experiment_id ||
+    currentDevice?.installation?.experiment_id;
   const project = projects.find((r) => r.id === wanted) || projects[0];
   const id = project?.id;
-  const tab = params.get("tab") || (sensor ? "instruments" : "overview");
+  const tab =
+    params.get("tab") === "layout" ? "overview" : params.get("tab") || (sensor ? "instruments" : "overview");
+  const bySite = new Map();
+  for (const experiment of projects) {
+    const group = experiment.site_id;
+    if (!bySite.has(group)) bySite.set(group, []);
+    bySite.get(group).push(experiment);
+  }
   const fields = plots
     .filter((p) => p.experiment_id === id)
     .sort((a, b) => a.name.localeCompare(b.name, "zh-CN", { numeric: true }));
+  const plot = tab === "overview" && fields.find((p) => p.id === params.get("plot_id"));
+  function pick(plot_id) {
+    setParams(query({ site_id: site, experiment_id: id, plot_id, sensor_id: sensor, tab: "overview" }), {
+      replace: true,
+    });
+  }
   const all = installed.data || [];
   const rows = all.filter((r) => r.experiment_id === id && (!sensor || sensor === r.sensor_id));
   const active = (devices.data || []).filter((d) => d.installation?.experiment_id === id);
   const mapLink = "/research/map/" + encodeURIComponent(id);
-  function go(experiment_id, next = "overview", sensor_id = null) {
-    setParams(query({ experiment_id, tab: next, sensor_id }));
+  function go(experiment_id, next = "overview", sensor_id = sensor, site_id = site) {
+    setParams(query({ site_id, experiment_id, tab: next, sensor_id }));
   }
   function reload() {
     catalog.reload();
     devices.reload();
     installed.reload();
+    refreshPlot((n) => n + 1);
   }
   function edit(kind, plot = "") {
     setClosing(null);
@@ -87,11 +105,25 @@ export default function Research() {
     setError("");
     setSuccess("");
     selectTarget(plot);
+    setAssignmentProject(kind === "installations" ? project : null);
     assign([{ sensor_id: sensor || "", plot_id: plot }]);
   }
+  // A link from a specific plot opens a draft only after both catalogues are
+  // ready. Consume that intent once so Back or Reload cannot reopen the form.
+  const openForPlot = params.get("assign") === "1" && plot?.id && params.get("experiment_id") === id;
+  useEffect(() => {
+    if (!openForPlot || !devices.data || devices.error) return;
+    if (canAssign) edit("installations", plot.id);
+    pick(plot.id);
+  }, [openForPlot, devices.data, devices.error, plot?.id]);
+
   async function submit(e) {
     e.preventDefault();
     if (busy) return;
+    if (editor === "installations" && assignmentProject?.id !== id) {
+      setError("当前试验已改变，请关闭后重新选择小区。");
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -115,12 +147,18 @@ export default function Research() {
             : "记录已保存。",
       );
       if (editor === "experiments" || editor === "assign") {
-        setSite("");
         find("");
-        go(editor === "experiments" ? result.id : body.experiment_id);
+        go(editor === "experiments" ? result.id : body.experiment_id, "overview", sensor, "");
       }
-      if (editor === "plots") go(body.experiment_id, "plots");
-      if (editor === "installations") go(id, "instruments");
+      if (editor === "plots") {
+        const visible = projects.some((r) => r.id === body.experiment_id);
+        if (!visible) find("");
+        go(body.experiment_id, "plots", sensor, visible ? site : "");
+      }
+      if (editor === "installations") {
+        if (target && assignments.every((r) => r.plot_id === target)) pick(target);
+        else go(id, "instruments", sensor && assignments.length === 1 ? assignments[0].sensor_id : null);
+      }
       setEditor(null);
       setClosing(null);
       reload();
@@ -137,11 +175,7 @@ export default function Research() {
     </button>
   );
   const allocate = (
-    <button
-      className="primary"
-      disabled={!fields.length || !devices.data?.length}
-      onClick={() => edit("installations")}
-    >
+    <button className="primary" disabled={!fields.length || !canAssign} onClick={() => edit("installations")}>
       <Layers size={17} />
       分配仪器
     </button>
@@ -149,6 +183,12 @@ export default function Research() {
   return (
     <>
       <div className="heading-actions">
+        <h2>试验管理</h2>
+        {sensor && currentDevice && (
+          <button className="link" onClick={() => go(id, tab, null)}>
+            已选仪器 {displayName(currentDevice)} · 清除
+          </button>
+        )}
         <button onClick={() => edit("sites")}>
           <Layers size={17} />
           新建基地
@@ -161,6 +201,14 @@ export default function Research() {
       {success && (
         <p role="status" className="success">
           {success}
+        </p>
+      )}
+      {devices.error && editor !== "installations" && (
+        <p className="error" role="alert">
+          无法更新仪器清单，分配前请先刷新。
+          <button className="link" onClick={devices.reload}>
+            重试
+          </button>
         </p>
       )}
       {editor && (
@@ -254,13 +302,26 @@ export default function Research() {
             )}
 
             {editor === "installations" && (
-              <AssignmentFields
-                devices={devices.data || []}
-                plots={fields}
-                rows={assignments}
-                change={assign}
-                target={target}
-              />
+              <>
+                <p className="wide assignment-context">
+                  {assignmentProject.site_name || "未分类"} / {assignmentProject.name}
+                </p>
+                {devices.error && (
+                  <p className="wide error" role="alert">
+                    无法更新仪器清单，请重试后核对原安装信息。
+                    <button className="link" type="button" onClick={devices.reload}>
+                      重试
+                    </button>
+                  </p>
+                )}
+                <AssignmentFields
+                  devices={devices.data || []}
+                  plots={fields}
+                  rows={assignments}
+                  change={assign}
+                  target={target}
+                />
+              </>
             )}
             {closing && (
               <>
@@ -288,7 +349,7 @@ export default function Research() {
               <button type="button" disabled={busy} onClick={() => setEditor(null)}>
                 取消
               </button>
-              <button className="primary" disabled={busy}>
+              <button className="primary" disabled={busy || (editor === "installations" && !canAssign)}>
                 {busy
                   ? "保存中…"
                   : closing
@@ -316,7 +377,11 @@ export default function Research() {
                     onChange={(e) => find(e.target.value)}
                   />
                 </div>
-                <select value={site} aria-label="试验基地" onChange={(e) => setSite(e.target.value)}>
+                <select
+                  value={site}
+                  aria-label="试验基地"
+                  onChange={(e) => go(null, tab, sensor, e.target.value)}
+                >
                   <option value="">全部基地（{sites.length}）</option>
                   {sites.map((r) => (
                     <option key={r.id} value={r.id}>
@@ -324,18 +389,26 @@ export default function Research() {
                     </option>
                   ))}
                 </select>
-                {projects.map((r) => (
-                  <button key={r.id} aria-pressed={id === r.id} onClick={() => go(r.id)}>
-                    <FlaskConical />
-                    <span>
-                      {r.name}
-                      <small>
-                        {r.plot_count} 个小区 ·{" "}
-                        {devices.data?.filter((d) => d.installation?.experiment_id === r.id).length ?? "—"}{" "}
-                        台仪器
-                      </small>
-                    </span>
-                  </button>
+                {[...bySite].map(([siteId, group]) => (
+                  <details className="project-group" key={siteId || ""} open>
+                    <summary>
+                      {group[0].site_name || "未分类"} · {group.length}
+                    </summary>
+                    {group.map((r) => (
+                      <button key={r.id} aria-pressed={id === r.id} onClick={() => go(r.id)}>
+                        <FlaskConical />
+                        <span>
+                          {r.name}
+                          <small>
+                            {r.plot_count} 个小区 ·{" "}
+                            {devices.data?.filter((d) => d.installation?.experiment_id === r.id).length ??
+                              "—"}{" "}
+                            台仪器
+                          </small>
+                        </span>
+                      </button>
+                    ))}
+                  </details>
                 ))}
                 {!!sites.length && experiments.some((e) => !e.site_id) && (
                   <button onClick={() => edit("assign")}>关联基地</button>
@@ -364,17 +437,13 @@ export default function Research() {
                   </Panel>
                   <div className="choice-tabs">
                     {tabs.map(([key, label, Icon]) => (
-                      <button
-                        key={key}
-                        aria-pressed={tab === key}
-                        onClick={() => (key === "layout" ? navigate(mapLink) : go(id, key))}
-                      >
+                      <button key={key} aria-pressed={tab === key} onClick={() => go(id, key)}>
                         <Icon size={17} />
                         {label}
                       </button>
                     ))}
                   </div>
-                  {(tab === "overview" || tab === "layout") && (
+                  {tab === "overview" && (
                     <Panel
                       title={
                         <>
@@ -382,21 +451,47 @@ export default function Research() {
                           田块布局
                         </>
                       }
-                      extra={<Link to={mapLink}>田块图</Link>}
-                    >
-                      <TrialMap
-                        id={id}
-                        fields={fields}
-                        active={active}
-                        assign={(plot) => edit("installations", plot)}
-                        canAssign={!!devices.data?.length}
-                      />
-                      <div className="trial-actions">
-                        <Link className="secondary" to={mapLink}>
-                          <PencilLine size={17} />
-                          编辑布局
+                      extra={
+                        <Link to={mapLink} title="打开田块图编辑器">
+                          编辑田块图
                         </Link>
-                        {allocate}
+                      }
+                    >
+                      <TrialMap id={id} active={active} plot={plot} pick={pick} />
+                      <div className="trial-actions">
+                        <select
+                          aria-label="当前小区"
+                          value={plot?.id || ""}
+                          disabled={!fields.length}
+                          onChange={(e) => pick(e.target.value)}
+                        >
+                          <option value="">{fields.length ? "选择小区查看详情" : "暂无小区"}</option>
+                          {fields.map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {displayName(p)}
+                            </option>
+                          ))}
+                        </select>
+                        {!fields.length ? (
+                          addPlot
+                        ) : plot ? (
+                          devices.data?.length === 0 && !devices.error ? (
+                            <Link className="secondary" to="/devices?add=1">
+                              添加仪器
+                            </Link>
+                          ) : (
+                            <button
+                              className="primary"
+                              disabled={!canAssign}
+                              onClick={() => edit("installations", plot.id)}
+                            >
+                              <Layers size={17} />
+                              分配至此小区
+                            </button>
+                          )
+                        ) : (
+                          allocate
+                        )}
                       </div>
                     </Panel>
                   )}
@@ -416,7 +511,11 @@ export default function Research() {
                             <tbody>
                               {fields.map((p) => (
                                 <tr key={p.id}>
-                                  <td>{p.name}</td>
+                                  <td>
+                                    <button className="link" onClick={() => pick(p.id)}>
+                                      {p.name}
+                                    </button>
+                                  </td>
                                   <td className="message-cell">{p.treatment || "未记录处理"}</td>
                                   <td className="message-cell">
                                     {active
@@ -428,7 +527,7 @@ export default function Research() {
                                     <div className="row-actions">
                                       <button
                                         className="link"
-                                        disabled={!devices.data?.length}
+                                        disabled={!canAssign}
                                         onClick={() => edit("installations", p.id)}
                                       >
                                         分配
@@ -467,15 +566,9 @@ export default function Research() {
                       }
                       extra={allocate}
                     >
-                      {sensor && (
-                        <p>
-                          {currentDevice?.name} ·{" "}
-                          <button className="link" onClick={() => go(id, tab)}>
-                            查看全部安装
-                          </button>
-                        </p>
+                      {devices.data?.length === 0 && !devices.error && (
+                        <Link to="/devices?add=1">添加仪器 →</Link>
                       )}
-                      {!devices.data?.length && <Link to="/devices?add=1">添加仪器 →</Link>}
                       {!fields.length && addPlot}
                       <State state={installed}>
                         {() =>
@@ -553,77 +646,88 @@ export default function Research() {
                   )}
                 </section>
                 <aside>
-                  <Panel
-                    title={
-                      <>
-                        <Info />
-                        试验信息
-                      </>
-                    }
-                  >
-                    <dl className="compact-dl">
-                      <dt>试验名称</dt>
-                      <dd>{project.name}</dd>
-                      <dt>试验编号</dt>
-                      <dd>{displayText(id)}</dd>
-                      <dt>所属基地</dt>
-                      <dd>{project.site_name || "未分类"}</dd>
-                      <dt>建立时间</dt>
-                      <dd>{fmt(project.created_at)}</dd>
-                      <dt>试验说明</dt>
-                      <dd>{project.description || "—"}</dd>
-                    </dl>
-                  </Panel>
-                  <Panel
-                    title={
-                      <>
-                        <ChartNoAxesColumn />
-                        试验概况统计
-                      </>
-                    }
-                  >
-                    <State state={devices}>
-                      {() => (
-                        <div className="trial-stats">
-                          {[
-                            ["小区数量", fields.length, LayoutGrid, "forest"],
-                            ["关联仪器", active.length, Server, "blue"],
-                            [
-                              "通信在线",
-                              active.filter((r) => r.gateway_status === "online").length,
-                              Wifi,
-                              "blue",
-                            ],
-                            [
-                              "数据新鲜",
-                              active.filter((r) => r.data_status === "fresh").length,
-                              CircleCheck,
-                              "forest",
-                            ],
-                          ].map(([label, count, Icon, tone]) => (
-                            <span key={label}>
-                              <i className={"kpi-icon " + tone}>
-                                <Icon />
-                              </i>
-                              <div>
-                                {label}
-                                <strong>{count}</strong>
-                              </div>
-                            </span>
-                          ))}
+                  {plot ? (
+                    <PlotInspector
+                      project={project}
+                      plot={plot}
+                      clear={() => pick(null)}
+                      key={plot.id + ":" + plotRevision}
+                    />
+                  ) : (
+                    <>
+                      <Panel
+                        title={
+                          <>
+                            <Info />
+                            试验信息
+                          </>
+                        }
+                      >
+                        <dl className="compact-dl">
+                          <dt>试验名称</dt>
+                          <dd>{project.name}</dd>
+                          <dt>试验编号</dt>
+                          <dd>{displayText(id)}</dd>
+                          <dt>所属基地</dt>
+                          <dd>{project.site_name || "未分类"}</dd>
+                          <dt>建立时间</dt>
+                          <dd>{fmt(project.created_at)}</dd>
+                          <dt>试验说明</dt>
+                          <dd>{project.description || "—"}</dd>
+                        </dl>
+                      </Panel>
+                      <Panel
+                        title={
+                          <>
+                            <ChartNoAxesColumn />
+                            试验概况统计
+                          </>
+                        }
+                      >
+                        <State state={devices}>
+                          {() => (
+                            <div className="trial-stats">
+                              {[
+                                ["小区数量", fields.length, LayoutGrid, "forest"],
+                                ["关联仪器", active.length, Server, "blue"],
+                                [
+                                  "通信在线",
+                                  active.filter((r) => r.gateway_status === "online").length,
+                                  Wifi,
+                                  "blue",
+                                ],
+                                [
+                                  "数据新鲜",
+                                  active.filter((r) => r.data_status === "fresh").length,
+                                  CircleCheck,
+                                  "forest",
+                                ],
+                              ].map(([label, count, Icon, tone]) => (
+                                <span key={label}>
+                                  <i className={"kpi-icon " + tone}>
+                                    <Icon />
+                                  </i>
+                                  <div>
+                                    {label}
+                                    <strong>{count}</strong>
+                                  </div>
+                                </span>
+                              ))}
+                            </div>
+                          )}
+                        </State>
+                      </Panel>
+                      <Panel title="常用操作">
+                        <div className="quick-links">
+                          {tab !== "plots" && fields.length > 0 && addPlot}
+                          <Link to={"/monitor?experiment_id=" + encodeURIComponent(id)}>查看监测</Link>
+                          <Link to={"/history?" + query({ experiment_id: id, time_basis: "measured_at" })}>
+                            查询试验数据
+                          </Link>
                         </div>
-                      )}
-                    </State>
-                  </Panel>
-                  <Panel title="常用操作">
-                    <div className="quick-links">
-                      {tab !== "plots" && (tab !== "instruments" || fields.length > 0) && addPlot}
-                      <Link to={"/?experiment_id=" + encodeURIComponent(id)}>查看监测</Link>
-                      <Link to={"/history?" + query({ experiment_id: id, time_basis: "measured_at" })}>
-                        查询试验数据
-                      </Link>
-                    </div>
-                  </Panel>
+                      </Panel>
+                    </>
+                  )}
                 </aside>
               </>
             )}
@@ -633,48 +737,94 @@ export default function Research() {
     </>
   );
 }
-function TrialMap({ id, fields, active, assign, canAssign }) {
+function TrialMap({ id, active, plot, pick }) {
   const pins = new Map(active.map((d) => [d.installation.id, d]));
   const map = useData("/experiments/" + encodeURIComponent(id) + "/map", 30000, true);
-  const [key, pick] = useState(null);
   return (
     <State state={map}>
       {(m) => {
-        const items = m.items.map((r) =>
-          r.pins ? { ...r, pins: r.pins.filter((p) => pins.has(p.installation_id)) } : r,
+        const items = m.items.map((item) =>
+          item.pins ? { ...item, pins: item.pins.filter((p) => pins.has(p.installation_id)) } : item,
         );
-        const selected = items.find((item) => item.key === key);
-        const plot = fields.find((p) => p.id === selected?.plot_id);
-        return m.items.length ? (
-          <>
-            <div className="fm field-plan trial-map">
-              <Canvas
-                items={items}
-                pinNames={(p) => pins.get(p.installation_id)?.name}
-                pinType={(p) => pins.get(p.installation_id)?.type}
-                selected={selected}
-                select={(item) => pick(item?.key)}
-                editing={false}
-                tool="select"
-                vertices={[]}
-                mode={m.mode}
-                fitId={m.version}
-              />
-            </div>
-            {plot && (
-              <div className="scope">
-                {plot.name} · {plot.treatment || "未记录处理"}
-                <button disabled={!canAssign} onClick={() => assign(plot.id)}>
-                  分配至此小区
-                </button>
-              </div>
-            )}
-          </>
+        return items.length ? (
+          <div className="fm field-plan trial-map">
+            <Canvas
+              items={items}
+              pinNames={(p) => pins.get(p.installation_id)?.name}
+              pinType={(p) => pins.get(p.installation_id)?.type}
+              selected={plot && items.find((item) => item.plot_id === plot.id)}
+              select={(item) => pick(item?.plot_id)}
+              editing={false}
+              tool="select"
+              vertices={[]}
+              mode={m.mode}
+              fitId={m.version}
+            />
+          </div>
         ) : (
-          <Empty hint="已有小区可在编辑布局时关联">尚未绘制田块图</Empty>
+          <Empty hint="可直接选择已有小区，或打开田块图编辑布局">尚未绘制田块图</Empty>
         );
       }}
     </State>
+  );
+}
+
+function PlotInspector({ project, plot, clear }) {
+  const scope = { site_id: project.site_id, experiment_id: project.id, plot_id: plot.id };
+  // The scoped endpoint excludes observations from earlier installations.
+  const data = useData("/dashboard/readings?" + query(scope), 30000, true);
+  const panel = React.useRef(null);
+  // On phones the details sit below the entire map. Reveal them once, not on every poll.
+  useEffect(() => {
+    if (data.loading || !window.matchMedia("(max-width: 900px)").matches) return;
+    panel.current?.scrollIntoView({ block: "start" });
+  }, [data.loading]);
+  return (
+    <div ref={panel} className="plot-inspector" aria-label="当前小区详情">
+      <Panel
+        title="小区详情"
+        extra={
+          <button className="link" onClick={clear}>
+            返回试验
+          </button>
+        }
+      >
+        <h3>{plot.name}</h3>
+        <p className="note">处理 · {plot.treatment || "未记录"}</p>
+        <div className="row-actions">
+          <Link to={"/monitor?" + query(scope)}>实时监测</Link>
+          <Link to={"/history?" + query({ ...scope, time_basis: "measured_at" })}>小区历史</Link>
+        </div>
+      </Panel>
+      <Panel title="已安装仪器">
+        <State state={data}>
+          {(rows) =>
+            rows.length ? (
+              rows.map((row) => (
+                <article className="plot-device" key={row.id}>
+                  <Link to={"/devices?" + query({ ...scope, focus: row.id })}>{displayName(row)}</Link>
+                  <div className="row-actions">
+                    <Status value={row.gateway_status} />
+                    <Status value={row.data_status} />
+                  </div>
+                  {row.metrics.map((m) => (
+                    <div key={JSON.stringify([m.measurement_code, m.unit])}>
+                      <span>{metricTitle(m)}</span>
+                      <strong>{m.latest_value == null ? "—" : m.latest_value + " " + m.unit}</strong>
+                      {m.latest_value != null && m.data_status !== "fresh" && <small>上次有效</small>}
+                      {m.time_basis === "device_timestamp" && <small>采集 {fmt(m.last_valid_at)}</small>}
+                      {m.preview && <small>待核实表显请在设备管理查看</small>}
+                    </div>
+                  ))}
+                </article>
+              ))
+            ) : (
+              <p className="note">当前小区还没有安装仪器。</p>
+            )
+          }
+        </State>
+      </Panel>
+    </div>
   );
 }
 

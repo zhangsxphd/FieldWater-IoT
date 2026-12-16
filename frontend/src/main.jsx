@@ -8,7 +8,6 @@ import SignIn from "./components/SignIn.jsx";
 import Overview from "./pages/Overview.jsx";
 import Equipment from "./pages/Equipment.jsx";
 import DeviceDetail from "./pages/DeviceDetail.jsx";
-import Research from "./pages/Research.jsx";
 import DataWorkspace from "./pages/DataWorkspace.jsx";
 import Maintenance from "./pages/Maintenance.jsx";
 import { Alarms, Settings as SettingsPage } from "./pages/Operations.jsx";
@@ -16,6 +15,7 @@ import { Empty, RuntimeMode, State, useData } from "./shared.jsx";
 import "./style.css";
 import "./styles/workspace.css";
 import "./styles/instruments.css";
+const Research = React.lazy(() => import("./pages/Research.jsx"));
 const FieldMap = React.lazy(() => import("./map/FieldMap.jsx"));
 function App() {
   const health = useData("/health", 30000, true);
@@ -38,7 +38,9 @@ function Workspace({ mode }) {
             <Route path="/" element={<Overview />} />
             <Route path="/devices" element={<Equipment />} />
             <Route path="/devices/:id" element={<DeviceDetail />} />
-            <Route path="/research" element={<Research />} />
+            <Route path="/research" element={
+              <React.Suspense fallback={<p>加载试验管理…</p>}><Research /></React.Suspense>
+            } />
             <Route path="/research/map/:id" element={
               <React.Suspense fallback={<p>加载田块图…</p>}><FieldMap /></React.Suspense>
             } />

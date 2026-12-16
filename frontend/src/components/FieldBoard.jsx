@@ -154,6 +154,11 @@ export default function FieldBoard({ snapshot, demo }) {
   const plot = isPlot(selected) ? selected : null;
   const hits = plot ? rows.filter((r) => r.plot_id === plot.plot_id) : [];
   const visible = plot ? hits : rows;
+  const plotScope = { experiment_id: id, plot_id: plot?.plot_id };
+  const assignmentLink = "/research?" + query({
+    ...plotScope,
+    ...(plot?.plot_id ? { assign: 1 } : { tab: "instruments" }),
+  });
   function chooseFeature(item) {
     focus({ key: item?.key });
   }
@@ -370,7 +375,11 @@ export default function FieldBoard({ snapshot, demo }) {
             {frames.length > 1 && <Timeline frames={frames} disabled={!!error} replay={replay} />}
           </div>
           <div className="field-aside">
-            <PlotPicker plots={plots} plot={plot} onPick={pick} />
+            <PlotPicker plots={plots} plot={plot} onPick={pick}>
+              {plot?.plot_id && !preview && (
+                <Link to={"/research?" + query(plotScope)}>小区详情</Link>
+              )}
+            </PlotPicker>
             <div className="field-list" data-count={rows.length ? Math.min(2, visible.length) : 2}>
               {visible.length ? (
                 visible.map((r) => (
@@ -390,7 +399,7 @@ export default function FieldBoard({ snapshot, demo }) {
               ) : rows.length ? (
                 <div className="empty">
                   {plot?.label} 暂无在用水位计或流量计
-                  <Link to={"/research?"+query({experiment_id:id,tab:"instruments"})}>分配仪器 →</Link>
+                  <Link to={assignmentLink}>分配仪器 →</Link>
                 </div>
               ) : (
                 [
@@ -408,7 +417,7 @@ export default function FieldBoard({ snapshot, demo }) {
                     </div>
                     <div className="station-meta">
                       {preview ? "待接入" : "未关联仪器"}
-                      {!preview && <Link to={"/research?"+query({experiment_id:id,tab:"instruments"})}>分配仪器 →</Link>}
+                      {!preview && <Link to={assignmentLink}>分配仪器 →</Link>}
                     </div>
                   </article>
                 ))

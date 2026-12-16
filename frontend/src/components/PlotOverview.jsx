@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight, MapPin, Search } from "lucide-react";
 import { fmt } from "../shared.jsx";
 import { stationLink } from "./FieldReadings.jsx";
 
-export function PlotPicker({ plots, plot, onPick }) {
+export function PlotPicker({ plots, plot, onPick, children }) {
   const i = plots.indexOf(plot);
   const step = (delta) =>
     onPick(plots[(i < 0 ? (delta > 0 ? 0 : plots.length - 1) : i + delta + plots.length) % plots.length]);
@@ -22,6 +22,7 @@ export function PlotPicker({ plots, plot, onPick }) {
           </option>
         ))}
       </select>
+      {children}
       <button aria-label="上一田块" disabled={!plots.length} onClick={() => step(-1)}>
         <ChevronLeft size={16} />
       </button>

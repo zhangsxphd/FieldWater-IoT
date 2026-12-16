@@ -55,7 +55,7 @@ async function run() {
     };
     try {
       await page.goto(origin + "/research");
-      await page.getByRole("link", { name: "田块图", exact: true }).click();
+      await page.getByRole("link", { name: "编辑田块图", exact: true }).click();
       assert.equal(page.url(), origin + "/research/map/demo-irrigation");
       await page.locator(".fm-observation").first().waitFor();
       assert.match(await page.title(), /演示/);
