@@ -60,7 +60,7 @@ export function Reading({ metric, previous }) {
 }
 
 export default function LiveReadings({ rows, reload, stale = false, compact = false }) {
-  const { filters, search } = useScope();
+  const { search } = useScope();
   const hosted = useContext(RuntimeMode) === "hosted";
   const [params, setParams] = useSearchParams();
   const [request, setRequest] = useState(null);
@@ -79,15 +79,23 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
   const flow = hosted && rows.find((r) => r.flow)?.flow;
   const rain = hosted && rows.find((r) => r.rain)?.rain;
   const direct = hosted && readCode(selected, code);
-  const rainLink = selected?.rain || (!flow && rain);
-  const schedule = rainLink || flow;
+  const rainLink = selected ? selected.rain : !flow && rain;
+  const schedule = rainLink || (selected ? selected.flow : flow);
   const busy = request?.busy;
   const scope = JSON.stringify([search, sensor, chosen]);
   const feedback = request?.scope === scope ? request : null;
+  function pick(row) {
+    const match = row?.metrics.find((m) => keyOf(m) === chosen);
+    const primary = row?.metrics.find((m) => m.measurement_code === (row.rain ? "rainfall" : "flow_rate"));
+    const metric = match || primary || (row?.metrics.length === 1 && row.metrics[0]);
+    change(row?.id || "", metric ? keyOf(metric) : "");
+  }
   function change(id, key) {
     const [measurement_code, unit] = key ? JSON.parse(key) : [];
     setRequest(null);
-    setParams(query({ ...filters, sensor_id: id, measurement_code, unit }), { replace: true });
+    setParams(query({ ...Object.fromEntries(params), sensor_id: id, measurement_code, unit }), {
+      replace: true,
+    });
   }
   async function read() {
     if (busy || !direct) return;
@@ -121,56 +129,56 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
       extra={
         schedule && (
           <Link to={"/maintenance/mqtt?group=" + (rainLink ? "rain" : "flow")}>
-            {schedule.interval_minutes
-              ? (rainLink ? "雨量计每 " : "流量计每 ") + schedule.interval_minutes + " 分钟采集"
-              : "设置定时采集"}{" "}
-            →
+            {rainLink ? "雨量计整组" : "流量计整组"}
+            {schedule.interval_minutes ? "每 " + schedule.interval_minutes + " 分钟采集" : "采集设置"} →
           </Link>
         )
       }
     >
       <div className="filters live-filters">
-        <label>
-          仪器
-          <select
-            aria-label="选择仪器"
-            disabled={busy}
-            value={sensor}
-            onChange={(e) => {
-              const row = rows.find((r) => r.id === e.target.value);
-              const match = row?.metrics.find((m) => keyOf(m) === chosen);
-              const first = row?.metrics.find(
-                (m) => m.measurement_code === (row.rain ? "rainfall" : "flow_rate"),
-              );
-              change(e.target.value, match || first ? keyOf(match || first) : "");
-            }}
-          >
-            <option value="">全部仪器</option>
-            {rows.map((r) => (
-              <option key={r.id} value={r.id}>
-                {instrument(r)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          指标及单位
-          <select
-            aria-label="选择指标"
-            disabled={busy}
-            value={chosen}
-            onChange={(e) => change(sensor, e.target.value)}
-          >
-            <option value="">全部指标</option>
-            {[...options].map(([key, m]) => (
-              <option key={key} value={key}>
-                {metricTitle(m)} ({m.unit})
-              </option>
-            ))}
-          </select>
-        </label>
+        {!compact && (
+          <>
+            <label>
+              仪器
+              <select
+                aria-label="选择仪器"
+                disabled={busy}
+                value={sensor}
+                onChange={(e) => pick(rows.find((r) => r.id === e.target.value))}
+              >
+                <option value="">全部仪器</option>
+                {rows.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {instrument(r)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              指标及单位
+              <select
+                aria-label="选择指标"
+                disabled={busy}
+                value={chosen}
+                onChange={(e) => change(sensor, e.target.value)}
+              >
+                <option value="">全部指标</option>
+                {[...options].map(([key, m]) => (
+                  <option key={key} value={key}>
+                    {metricTitle(m)} ({m.unit})
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
         {direct && (
-          <button type="button" className="primary" disabled={busy || !visible.length} onClick={read}>
+          <button
+            type="button"
+            className="primary"
+            disabled={busy || stale || !visible.length}
+            onClick={read}
+          >
             {busy ? "正在读表…" : "立即读取"}
           </button>
         )}
@@ -250,7 +258,7 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
                   className="link"
                   type="button"
                   aria-label={"选择 " + row.id}
-                  onClick={() => change(row.id, chosen)}
+                  onClick={() => pick(row)}
                 >
                   选择 →
                 </button>
@@ -326,7 +334,7 @@ export default function LiveReadings({ rows, reload, stale = false, compact = fa
                     className="link"
                     type="button"
                     aria-label={"选择 " + row.id}
-                    onClick={() => change(row.id, chosen)}
+                    onClick={() => pick(row)}
                   >
                     选择 →
                   </button>

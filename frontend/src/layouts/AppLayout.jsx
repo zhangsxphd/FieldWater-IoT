@@ -27,7 +27,7 @@ export const monitorTabs = [
   ["/monitor", "实时监测", Activity],
   ["/history", "历史趋势", TrendingUp],
   ["/analysis", "数据分析", ChartPie],
-  ["/export", "数据导出", Download],
+  ["/export", "导出预览", Download],
 ];
 const navigation = [
   ["/", "首页总览", House, "首页"],
@@ -48,7 +48,7 @@ async function signOut() {
 }
 
 export default function AppLayout({ mode, children }) {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const { catalog } = useScope();
   const [compact, toggle] = useState(false);
   const demo = mode === "demo";
@@ -78,7 +78,7 @@ export default function AppLayout({ mode, children }) {
           {navigation.map(([url, name, Icon, short]) => (
             <Link
               key={url}
-              to={url}
+              to={url === "/monitor" && monitoring ? url + search : url}
               title={name}
               aria-label={name}
               aria-current={current === url ? "page" : undefined}

@@ -111,7 +111,7 @@ function Metrics({ data }) {
 
 export function Recent({ rows, monitor = false }) {
   const { filters } = useScope();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const [choice, select] = useState("");
   const options = rows
     .filter((r) => !params.get("sensor_id") || r.id === params.get("sensor_id"))
@@ -130,11 +130,16 @@ export function Recent({ rows, monitor = false }) {
         })),
     );
   const selected = options.find((o) => o.key === choice) ?? options[0];
-  const time_basis = selected?.m.time_basis === "device_timestamp" ? "measured_at" : "received_at";
+  const time_basis = monitor
+    ? params.get("time_basis") || "received_at"
+    : selected?.m.time_basis === "device_timestamp"
+      ? "measured_at"
+      : "received_at";
   const search =
     selected &&
     query({
       ...filters,
+      ...(monitor && { from: params.get("from"), to: params.get("to"), order: params.get("order") }),
       sensor_id: selected.r.id,
       measurement_code: selected.m.measurement_code,
       unit: selected.m.unit,
@@ -157,7 +162,13 @@ export function Recent({ rows, monitor = false }) {
             aria-label="趋势仪器及指标"
             className="trend-select"
             value={selected.key}
-            onChange={(e) => select(e.target.value)}
+            onChange={(e) => {
+              if (!monitor) return select(e.target.value);
+              const [sensor_id, measurement_code, unit] = JSON.parse(e.target.value);
+              setParams(query({ ...Object.fromEntries(params), sensor_id, measurement_code, unit }), {
+                replace: true,
+              });
+            }}
           >
             {options.map(({ key, r, m }) => (
               <option key={key} value={key}>
@@ -186,8 +197,8 @@ export function Recent({ rows, monitor = false }) {
               <>
                 <Trend compact rows={result.rows} timeBasis={time_basis} />
                 <small>
-                  按{time_basis === "measured_at" ? "设备采集" : "服务器接收"}时间 · 最近 {result.rows.length}{" "}
-                  条有效测量
+                  按{time_basis === "measured_at" ? "设备采集" : "服务器接收"}时间 ·{" "}
+                  {monitor && params.get("order") === "asc" ? "最早" : "最近"} {result.rows.length} 条有效测量
                 </small>
               </>
             )}

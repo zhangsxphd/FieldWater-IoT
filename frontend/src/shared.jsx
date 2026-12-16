@@ -241,12 +241,12 @@ export const semanticsLabels = {
   cumulative: "累计读数",
   interval: "时段增量",
 };
-export const localInput = (value) => {
+export const localInput = (value, precise = false) => {
   const d = new Date(value || "");
   return Number.isFinite(d.getTime())
     ? new Date(d.getTime() - d.getTimezoneOffset() * 60000)
         .toISOString()
-        .slice(0, 16)
+        .slice(0, precise ? 23 : 16)
     : "";
 };
 export const post = (path, body) =>

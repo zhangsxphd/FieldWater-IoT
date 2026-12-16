@@ -1,0 +1,38 @@
+.query-tools,.query-downloads,.range-presets,.data-workspace .context-tabs {display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+.query-tools {justify-content:space-between;margin-bottom:var(--gutter)}
+.query-downloads .export-control:first-child button {background:var(--brand);color:white;border-color:var(--brand)}
+.data-workspace .context-tabs {border:1px solid var(--edge);box-shadow:var(--shadow);background:white;padding:4px;border-radius:11px;gap:4px}
+.workspace-main .data-workspace .context-tabs a {display:flex;align-items:center;justify-content:center;gap:7px;padding:9px 15px;border-radius:8px;color:var(--ink);font-weight:600}
+.workspace-main .data-workspace .context-tabs a[aria-current] {color:white;background:var(--brand)}
+.data-workspace .query-selection {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(0,1.45fr) minmax(0,1.25fr) auto;gap:10px;max-width:none}
+.query-selection .scope-bar {display:contents}
+.data-workspace .query-selection :is(select,button) {min-width:0;width:100%}
+.query-time {display:grid;grid-template-columns:1fr 1.5fr 1.5fr .85fr auto;gap:10px;align-items:end;margin-top:12px}
+.query-time label {display:grid;gap:6px;color:var(--muted);font-size:13px;min-width:0}
+.query-time :is(select,input) {width:100%;min-width:0;font:inherit;min-height:38px}
+.range-presets {gap:5px}
+.range-presets button {padding:9px;font-size:13px}
+.data-workspace .note {margin:12px 0 0}
+@media(max-width:1380px) {
+  .query-time {grid-template-columns:1.05fr 1.5fr 1.5fr .85fr}
+  .range-presets {grid-column:1/-1}
+}
+@media(max-width:1000px) {
+  .data-workspace .query-selection {grid-template-columns:repeat(3,minmax(0,1fr))}
+  .query-time {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px) {
+  .query-tools,.query-downloads,.data-workspace .context-tabs {width:100%;gap:5px}
+  .query-downloads>* {flex:auto}
+  .query-downloads button {font-size:13px;width:100%;padding:8px 4px}
+  .workspace-main .data-workspace .context-tabs a {flex:1;padding:9px 0;font-size:13px}
+  .data-workspace .context-tabs svg {display:none}
+  .query-time,.data-workspace .query-selection {grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+  .data-workspace .query-selection [name=sensor_id] {grid-column:1/-1}
+  .data-workspace .query-selection>button {grid-area:2/2}
+  .query-time label:nth-child(2),.query-time label:nth-child(3) {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+  .query-time label:last-of-type {grid-area:1/2}
+  .query-time input {width:64%;padding:6px 2px}
+  .data-workspace .query-selection :is(select,button) {font-size:13px;padding:8px 5px}
+  .range-presets button {flex:auto;padding:8px 4px}
+}

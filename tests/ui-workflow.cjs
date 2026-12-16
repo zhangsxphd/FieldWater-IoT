@@ -301,7 +301,6 @@ const root = resolve(__dirname, "..");
     await page
       .locator("[name=series]")
       .selectOption(JSON.stringify(["test_register", "test_unit"]));
-    await page.getByRole("button", { name: "查询", exact: true }).click();
     await page.getByText("算术均值", { exact: false }).waitFor();
     assert.match(await page.locator("main").innerText(), /1.5 test_unit/);
     await page.locator("[name=time_basis]").selectOption("measured_at");
@@ -310,7 +309,6 @@ const root = resolve(__dirname, "..");
     await page.locator("[name=sensor_id]").selectOption("qa-sensor-a");
     await page.locator("[name=series]").selectOption(JSON.stringify(["test_register","test_unit"]));
     await page.locator("[name=time_basis]").selectOption("measured_at");
-    await page.getByRole("button", { name: "查询", exact: true }).click();
     await page.getByText("1.5 test_unit", { exact: true }).waitFor();
     assert.match(page.url(), /time_basis=measured_at/);
     assert.match(await page.locator("main").innerText(), /隔离小区b/);

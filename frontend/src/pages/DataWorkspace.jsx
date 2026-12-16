@@ -1,12 +1,11 @@
+import React, { useContext, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { Wifi, Clock, ShieldCheck, List, RotateCcw } from "lucide-react";
 import { MetricCard } from "../components/WorkspaceKit.jsx";
 import { monitorTabs } from "../layouts/AppLayout.jsx";
 import { Recent } from "./Overview.jsx";
-import { Wifi, Clock, ShieldCheck, List } from "lucide-react";
-import { Link } from "react-router-dom";
 import { ScopeBar, useScope } from "../layouts/Scope.jsx";
-import LiveReadings from "../components/LiveReadings.jsx";
-import React, { useContext, useState } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import LiveReadings, { metricTitle } from "../components/LiveReadings.jsx";
 import {
   useData,
   RuntimeMode,
@@ -17,7 +16,6 @@ import {
   Pagination,
   MeasurementTable,
   ExportCsv,
-  types,
   query,
   localInput,
   semanticsLabels,
@@ -25,266 +23,281 @@ import {
 } from "../shared.jsx";
 import Trend from "../components/Trend.jsx";
 import { demoLevelScope } from "../components/DemoWorkspace.jsx";
+import { displayName } from "../labels.js";
+import "./data-workspace.css";
+
+const keyOf = (m) => JSON.stringify([m.measurement_code, m.unit]);
+
+function TimeRange({ filters, update }) {
+  function preset(days) {
+    const now = Date.now();
+    update({
+      from: days ? new Date(now - days * 86400000).toISOString() : "",
+      to: days ? new Date(now).toISOString() : "",
+    });
+  }
+  return (
+    <div className="query-time">
+      <label>
+        时间口径
+        <select
+          name="time_basis"
+          value={filters.time_basis || "received_at"}
+          onChange={(e) => update({ time_basis: e.target.value })}
+        >
+          <option value="received_at">服务器接收时间</option>
+          <option value="measured_at">设备采集时间</option>
+        </select>
+      </label>
+      {["from", "to"].map((k) => (
+        <label key={k}>
+          {k === "from" ? "开始时间（本地）" : "结束时间（本地）"}
+          <input
+            type="datetime-local"
+            name={k}
+            step="any"
+            value={localInput(filters[k], true)}
+            onChange={(e) => update({ [k]: e.target.value ? new Date(e.target.value).toISOString() : "" })}
+          />
+        </label>
+      ))}
+      <label>
+        排序
+        <select
+          name="order"
+          value={filters.order || "desc"}
+          onChange={(e) => update({ order: e.target.value })}
+        >
+          <option value="desc">最新优先</option>
+          <option value="asc">最早优先</option>
+        </select>
+      </label>
+      <div className="range-presets">
+        <button onClick={() => preset(1)}>近 24 小时</button>
+        <button onClick={() => preset(7)}>近 7 天</button>
+        <button onClick={() => preset(0)}>全部时间</button>
+      </div>
+    </div>
+  );
+}
+
+function DataFilters({ rows, series, live, filters, update, reset }) {
+  const sensor = filters.sensor_id || "";
+  const selected = rows.find((r) => r.id === sensor);
+  const code = filters.measurement_code;
+  const key = code ? keyOf(filters) : "";
+  const options = new Map(
+    (live
+      ? rows.filter((r) => !sensor || r.id === sensor).flatMap((r) => r.metrics)
+      : series.filter((m) => !sensor || m.sensor_id === sensor)
+    ).map((m) => [keyOf(m), m]),
+  );
+  function changeDevice(id) {
+    const row = rows.find((r) => r.id === id);
+    const available = live ? row?.metrics : series.filter((m) => m.sensor_id === id);
+    const match = available?.find((m) => keyOf(m) === key);
+    const primary =
+      live && available?.find((m) => m.measurement_code === (row.rain ? "rainfall" : "flow_rate"));
+    const chosen = match || primary || (available?.length === 1 ? available[0] : null);
+    update({ sensor_id: id, measurement_code: chosen?.measurement_code, unit: chosen?.unit });
+  }
+  return (
+    <>
+      <div className="query-selection live-filters">
+        <ScopeBar />
+        <select
+          name="sensor_id"
+          aria-label="选择仪器"
+          value={sensor}
+          onChange={(e) => changeDevice(e.target.value)}
+        >
+          <option value="">全部仪器</option>
+          {sensor && !selected && <option value={sensor}>{sensor} · 当前范围未安装</option>}
+          {rows.map((d) => (
+            <option key={d.id} value={d.id}>
+              {displayName(d)}
+            </option>
+          ))}
+        </select>
+        <select
+          name="series"
+          aria-label="选择指标"
+          value={key}
+          onChange={(e) => {
+            const m = options.get(e.target.value);
+            update({ measurement_code: m?.measurement_code, unit: m?.unit });
+          }}
+        >
+          <option value="">全部指标及单位</option>
+          {key && !options.has(key) && (
+            <option value={key}>
+              {code} ({filters.unit}) · 暂无有效记录
+            </option>
+          )}
+          {[...options].map(([k, m]) => (
+            <option key={k} value={k}>
+              {metricTitle(m)} ({m.unit})
+            </option>
+          ))}
+        </select>
+        <button onClick={reset}>
+          <RotateCcw size={15} />
+          重置
+        </button>
+      </div>
+      <TimeRange filters={filters} update={update} />
+      {selected && !live && (
+        <div className="scope">
+          <span>
+            当前网关通信 <Status value={selected.gateway_status} />
+          </span>
+          <span>
+            当前仪器数据 <Status value={selected.data_status} />
+          </span>
+          <Link to={"/devices/" + encodeURIComponent(sensor)}>仪器详情 →</Link>
+          <Link to={"/diagnostics?sensor_id=" + encodeURIComponent(sensor)}>接收与解析记录 →</Link>
+          {selected.type === "rainfall" && <span>这里显示仪表读数。降雨增量和电压见仪器详情。</span>}
+        </div>
+      )}
+    </>
+  );
+}
+
+function Downloads({ search }) {
+  return (
+    <div className="query-downloads">
+      <ExportCsv href={"/api/telemetry/history.csv?" + search} />
+      <ExportCsv href={"/api/telemetry/export.json?" + search} format="json" label="导出数据与查询说明" />
+    </div>
+  );
+}
+
 export default function DataWorkspace({ mode }) {
   const [params, setParams] = useSearchParams();
   const demo = useContext(RuntimeMode) === "demo";
   const live = mode === "monitor";
-  const { filters, to, search } = useScope();
+  const { filters: scope, to, search } = useScope();
   const devices = useData(to(live ? "/dashboard/readings" : "/devices?history=1"), live ? 5000 : 30000, true);
   const series = useData(live ? null : to("/telemetry/series"), 0);
-  const sensor = params.get("sensor_id") || "",
-    code = params.get("measurement_code") || "",
-    unit = params.get("unit") || "";
-  const [error, setError] = useState("");
-  const [revision, refresh] = useState(0);
-  const [draft, setDraft] = useState(null);
-  const pending = draft === params;
-  const options = series.data?.filter((r) => r.sensor_id === sensor) || [],
-    selected = devices.data?.find((r) => r.id === sensor);
-  function apply(e) {
-    e.preventDefault();
-    setError("");
-    const v = Object.fromEntries(new FormData(e.currentTarget));
-    if (mode === "analysis" && (!v.sensor_id || !v.series)) {
-      setError("请选择仪器及其已有的有效指标。");
-      return;
-    }
-    const [measurement_code, unit] = v.series ? JSON.parse(v.series) : [];
-    for (const k of ["from", "to"]) if (v[k]) v[k] = new Date(v[k]).toISOString();
-    if (v.from && v.to && v.from > v.to) {
-      setError("开始时间不能晚于结束时间。");
-      return;
-    }
-    delete v.series;
-    const next = query({ ...filters, ...v, measurement_code, unit });
-    setDraft(null);
-    if (next === params.toString()) refresh((n) => n + 1);
-    else setParams(next);
+  // One canonical, linkable query for records, statistics and both export formats.
+  // Never carry a table offset or a chart's limit into a download.
+  const filters = { ...scope };
+  for (const k of ["sensor_id", "measurement_code", "unit", "time_basis", "from", "to", "order"])
+    if (params.get(k)) filters[k] = params.get(k);
+  const { sensor_id, measurement_code, unit, from, to: end } = filters;
+  const current = query(filters);
+  const invalid = [from, end].some((d) => d && !Number.isFinite(Date.parse(d)))
+    ? "时间格式错误，请重新选择。"
+    : from && end && Date.parse(from) > Date.parse(end)
+      ? "开始时间不能晚于结束时间。"
+      : !!measurement_code !== !!unit
+        ? "请重新选择指标及单位。"
+        : null;
+  function update(patch) {
+    setParams(query({ ...filters, ...patch }), { replace: true });
   }
   if (demo && !params.size && !live) return <Navigate replace to={"?" + demoLevelScope} />;
   return (
-    <>
-      <div className="choice-tabs context-tabs">
-        {monitorTabs.map(([path, title, Icon]) => (
-          <Link
-            key={path}
-            to={path + "?" + params.toString()}
-            aria-current={path === "/" + mode ? "page" : undefined}
-          >
-            <Icon size={18} />
-            {title}
-          </Link>
-        ))}
+    <div className="data-workspace">
+      <div className="query-tools">
+        <div className="context-tabs">
+          {monitorTabs.map(([path, title, Icon]) => (
+            <Link
+              key={path}
+              to={path + "?" + (current || "time_basis=received_at")}
+              aria-current={path === "/" + mode ? "page" : undefined}
+            >
+              <Icon size={17} />
+              {title}
+            </Link>
+          ))}
+        </div>
+        {!invalid && <Downloads key={current} search={current} />}
       </div>
-      <div className="local-range">
-        <ScopeBar />
-      </div>
-      <State state={devices}>
-        {(rows) =>
-          live && !rows.length ? (
-            <Panel>
-              <Empty
-                to={search ? "/research" : "/devices?add=1"}
-                action={search ? "查看安装记录" : "添加仪器"}
-              >
-                {search ? "当前范围暂无在用仪器" : "暂无已登记仪器"}
-              </Empty>
-            </Panel>
-          ) : live ? (
-            <>
-              <LiveDashboard key={search} devices={devices} rows={rows} params={params} />
-            </>
-          ) : (
-            <State state={series}>
-              {() =>
-                rows.length ? (
-                  <>
-                    <Panel
-                      title="查询范围"
-                      extra={
-                        <details className="more-info inline-help">
-                          <summary>时间口径</summary>
-                          <p>
-                            输入按本地时间，导出使用 UTC。缺少设备时间的记录不参与采集时间查询和试验归属。
-                          </p>
-                        </details>
-                      }
-                    >
-                      <form
-                        onSubmit={apply}
-                        onChange={(e) => {
-                          if (e.target.name !== "sensor_id") setDraft(params);
-                        }}
-                        className="filters measurement-filters"
-                        key={params.toString()}
-                      >
-                        <label>
-                          仪器
-                          <select
-                            name="sensor_id"
-                            required={mode === "analysis"}
-                            value={sensor}
-                            onChange={(e) => {
-                              const next = new URLSearchParams(params);
-                              next.set("sensor_id", e.target.value);
-                              next.delete("measurement_code");
-                              next.delete("unit");
-                              setParams(next);
-                            }}
-                          >
-                            <option value="">{mode === "analysis" ? "选择仪器" : "全部仪器"}</option>
-                            {rows.map((d) => (
-                              <option key={d.id} value={d.id}>
-                                {d.name} · {types[d.type]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          指标及单位
-                          <select
-                            name="series"
-                            required={mode === "analysis"}
-                            defaultValue={code ? JSON.stringify([code, unit]) : ""}
-                          >
-                            <option value="">
-                              {mode !== "analysis"
-                                ? "全部指标"
-                                : options.length
-                                  ? "选择指标"
-                                  : "尚无有效指标"}
-                            </option>
-                            {options.map((r) => (
-                              <option
-                                key={JSON.stringify([r.measurement_code, r.unit])}
-                                value={JSON.stringify([r.measurement_code, r.unit])}
-                              >
-                                {r.measurement_code} ({r.unit})
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label>
-                          时间口径
-                          <select name="time_basis" defaultValue={params.get("time_basis") || "received_at"}>
-                            <option value="received_at">服务器接收时间</option>
-                            <option value="measured_at">设备采集时间</option>
-                          </select>
-                        </label>
-                        <label>
-                          开始时间（本地）
-                          <input
-                            name="from"
-                            type="datetime-local"
-                            defaultValue={localInput(params.get("from"))}
-                          />
-                        </label>
-                        <label>
-                          结束时间（本地）
-                          <input
-                            name="to"
-                            type="datetime-local"
-                            defaultValue={localInput(params.get("to"))}
-                          />
-                        </label>
-                        <label>
-                          排序
-                          <select name="order" defaultValue={params.get("order") || "desc"}>
-                            <option value="desc">最新优先</option>
-                            <option value="asc">最早优先</option>
-                          </select>
-                        </label>
-                        <button className="primary">查询</button>
-                      </form>
-                      {error && (
-                        <p role="alert" className="error">
-                          {error}
-                        </p>
-                      )}
-                      {selected && (
-                        <div className="scope">
-                          <span>
-                            当前网关通信 <Status value={selected.gateway_status} />
-                          </span>
-                          <span>
-                            当前仪器数据 <Status value={selected.data_status} />
-                          </span>
-                          <Link to={"/devices/" + encodeURIComponent(sensor)}>仪器详情 →</Link>
-                          <Link to={"/diagnostics?sensor_id=" + encodeURIComponent(sensor)}>
-                            接收与解析记录 →
-                          </Link>
-                        </div>
-                      )}
-                      {selected?.type === "rainfall" && (
-                        <p className="notice">
-                          这里显示仪表读数。带时间的雨量计总组读数可在
-                          <Link to={"/devices/" + encodeURIComponent(sensor)}>仪器详情</Link>
-                          查看降雨增量和电压。
-                        </p>
-                      )}
-                    </Panel>
-                    {pending ? (
-                      <p role="status" className="notice">
-                        查询条件已更改，点击「查询」更新结果及导出范围。
-                      </p>
-                    ) : mode !== "analysis" || (sensor && code) ? (
-                      <Results key={params.toString() + mode + revision} params={params} mode={mode} />
-                    ) : (
-                      <Panel>
-                        <Empty
-                          hint={
-                            sensor && !options.length
-                              ? "尚无通过验证的测量，可先检查原始接收记录和失败原因。"
-                              : "选择仪器、指标与单位后开始查询。"
-                          }
-                          to={sensor ? "/devices/" + encodeURIComponent(sensor) : undefined}
-                          action="查看仪器详情"
-                        >
-                          {sensor && !options.length ? "暂无有效测量记录" : "选择查询范围"}
-                        </Empty>
-                      </Panel>
-                    )}
-                  </>
-                ) : (
+      <Panel>
+        <DataFilters
+          rows={devices.data || []}
+          series={series.data || []}
+          filters={filters}
+          live={live}
+          update={update}
+          reset={() => setParams({ time_basis: "received_at" })}
+        />
+        {invalid && (
+          <p role="alert" className="error">
+            {invalid}
+          </p>
+        )}
+        <p className="note">
+          {live && "实时状态始终显示最新读数。时间范围用于趋势、明细和导出。"}
+          {filters.time_basis === "measured_at"
+            ? "缺少采集时间的记录不参与本次查询。"
+            : "接收时间以服务器记录为准。"}
+          {search && "试验归属按实际采集时间和安装履历判断。"} 导出时间为 UTC。
+        </p>
+      </Panel>
+      {!invalid && (
+        <State state={devices}>
+          {(rows) =>
+            live ? (
+              <>
+                {!rows.length && (
                   <Panel>
                     <Empty
                       to={search ? "/research" : "/devices?add=1"}
                       action={search ? "查看安装记录" : "添加仪器"}
-                      hint={search ? "历史数据按采集时的安装记录查询。" : "登记仪器后即可查看接收记录。"}
                     >
-                      暂无已登记仪器
+                      {search ? "当前范围暂无在用仪器" : "暂无已登记仪器"}
                     </Empty>
                   </Panel>
-                )
-              }
-            </State>
-          )
-        }
-      </State>
-    </>
+                )}
+                <LiveDashboard devices={devices} rows={rows} scope={filters} />
+              </>
+            ) : (
+              <State state={series}>
+                {() =>
+                  !rows.length ? (
+                    <Panel>
+                      <Empty
+                        to={search ? "/research" : "/devices?add=1"}
+                        action={search ? "查看安装记录" : "添加仪器"}
+                      >
+                        暂无已登记仪器
+                      </Empty>
+                    </Panel>
+                  ) : mode !== "analysis" || (sensor_id && measurement_code && unit) ? (
+                    <Results key={current + mode} filters={filters} mode={mode} />
+                  ) : (
+                    <Panel>
+                      <Empty
+                        hint="选择单台仪器、指标和单位，查看完整范围统计。"
+                        to={sensor_id ? "/devices/" + encodeURIComponent(sensor_id) : undefined}
+                        action="查看仪器详情"
+                      >
+                        选择查询范围
+                      </Empty>
+                    </Panel>
+                  )
+                }
+              </State>
+            )
+          }
+        </State>
+      )}
+    </div>
   );
 }
-function Results({ params, mode }) {
+
+function Results({ filters, mode }) {
   const [page, setPage] = useState(0),
     limit = mode === "analysis" ? 500 : 25;
-  const filters = Object.fromEntries(params),
-    basis = filters.time_basis || "received_at";
+  const basis = filters.time_basis || "received_at";
   const data = useData("/telemetry/history?" + query({ ...filters, limit, offset: page * limit }), 0);
   return (
     <>
       {mode === "analysis" && <Statistics filters={filters} />}
       <Panel
         title={mode === "export" ? "导出范围预览" : mode === "history" ? "有效测量记录" : "趋势与测量追溯"}
-        extra={
-          <div className="row-actions">
-            <ExportCsv href={"/api/telemetry/history.csv?" + query(filters)} />
-            <ExportCsv
-              href={"/api/telemetry/export.json?" + query(filters)}
-              format="json"
-              label="导出数据与查询说明"
-            />
-          </div>
-        }
       >
         <State state={data}>
           {(d) => (
@@ -361,60 +374,66 @@ function Statistics({ filters }) {
   );
 }
 
-function LiveDashboard({ devices, rows, params }) {
-  const sensor = params.get("sensor_id");
+function LiveDashboard({ devices, rows, scope }) {
+  const sensor = scope.sensor_id;
+  const matches = (m) =>
+    !scope.measurement_code || (m.measurement_code === scope.measurement_code && m.unit === scope.unit);
   const visible = rows.filter(
-    (r) =>
-      (!sensor || r.id === sensor) &&
-      (!params.get("measurement_code") ||
-        r.metrics.some(
-          (m) => m.measurement_code === params.get("measurement_code") && m.unit === params.get("unit"),
-        )),
+    (r) => (!sensor || r.id === sensor) && (!scope.measurement_code || r.metrics.some(matches)),
   );
   const latest = visible
-    .map((r) => r.last_valid_received_at)
+    .flatMap((r) => r.metrics.filter(matches).map((m) => m.last_valid_received_at))
     .filter(Boolean)
     .sort()
     .at(-1);
-  const { filters } = useScope();
-  const scope = {
-    ...filters,
-    sensor_id: sensor,
-    measurement_code: params.get("measurement_code"),
-    unit: params.get("unit"),
-  };
   const history = useData("/telemetry/history?" + query({ ...scope, limit: 8 }), 5000, true);
   return (
     <>
-      <div className="metrics-strip live-summary">
-        <MetricCard
-          icon={Wifi}
-          label="通信在线"
-          tone="forest"
-          value={visible.filter((r) => r.gateway_status === "online").length}
-          unit="台"
-        />
-        <MetricCard icon={Clock} label="最近有效接收" tone="blue" value={fmt(latest)} />
-        <MetricCard
-          icon={ShieldCheck}
-          label="数据新鲜"
-          tone="green"
-          value={visible.filter((r) => r.data_status === "fresh").length}
-          unit="台"
-        />
-      </div>
-      <div className="dashboard-grid monitor-grid">
-        <LiveReadings rows={rows} stale={!!devices.error} reload={devices.reload} compact />
-        <Recent rows={rows} monitor />
-      </div>
+      {!!rows.length && (
+        <>
+          <div className="metrics-strip live-summary">
+            <MetricCard
+              icon={Wifi}
+              label="通信在线"
+              tone="forest"
+              value={visible.filter((r) => r.gateway_status === "online").length}
+              unit="台"
+            />
+            <MetricCard icon={Clock} label="最近有效接收" tone="blue" value={fmt(latest)} />
+            <MetricCard
+              icon={ShieldCheck}
+              label="数据新鲜"
+              tone="green"
+              value={
+                visible.filter((r) =>
+                  scope.measurement_code
+                    ? r.metrics.some((m) => matches(m) && m.data_status === "fresh")
+                    : r.data_status === "fresh",
+                ).length
+              }
+              unit="台"
+            />
+          </div>
+          <div className="dashboard-grid monitor-grid">
+            <LiveReadings
+              key={JSON.stringify([sensor, scope.measurement_code, scope.unit])}
+              rows={rows}
+              stale={!!devices.error}
+              reload={devices.reload}
+              compact
+            />
+            <Recent rows={rows} monitor />
+          </div>
+        </>
+      )}
       <Panel
         title={
           <>
             <List />
-            最近监测记录
+            范围内监测记录
           </>
         }
-        extra={<Link to={"/export?" + query(scope)}>数据导出 →</Link>}
+        extra={<Link to={"/history?" + query(scope)}>查看全部记录 →</Link>}
       >
         <State state={history}>
           {(d) => (d.rows.length ? <MeasurementTable rows={d.rows} /> : <Empty>暂无有效测量记录</Empty>)}

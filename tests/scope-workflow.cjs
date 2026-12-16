@@ -159,6 +159,44 @@ const { chromium } = require("../frontend/node_modules/playwright");
     await page.locator("tbody tr").nth(1).waitFor();
     assert.equal(await page.locator("tbody tr").count(),2);
     assert.equal(new URL(page.url()).searchParams.get("site_id"),"b");
+    // Use a sub-minute boundary so truncating the URL or the input selects two records.
+    const local = date => {
+      const d = new Date(date);
+      return new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,23);
+    };
+    const start = iso(-1.5), end = iso(1);
+    await page.locator('[name=time_basis]').selectOption("measured_at");
+    await page.locator('[name=order]').selectOption("asc");
+    await page.locator('[name=from]').fill(local(start));
+    await page.locator('[name=to]').fill(local(end));
+    const view = name => page.locator(".context-tabs").getByRole("link",{name,exact:true});
+    for (const name of ["数据分析","实时监测","导出预览","历史趋势"]) {
+      await view(name).click();
+      await page.locator(".context-tabs a[aria-current=page]").filter({hasText:name}).waitFor();
+      await page.locator("tbody tr").first().waitFor();
+      assert.equal(await page.locator("tbody tr").count(),1);
+      assert.equal(await select("小区").inputValue(),"b");
+      assert.equal(await page.getByLabel("选择仪器",{exact:true}).inputValue(),"meter-b");
+      assert.equal(await page.getByLabel("选择指标",{exact:true}).inputValue(),JSON.stringify(["qa","test"]));
+      const params = new URL(page.url()).searchParams;
+      assert.equal(params.get("time_basis"),"measured_at");
+      assert.equal(params.get("from"),start);
+      assert.equal(params.get("to"),end);
+      assert.equal(params.get("order"),"asc");
+    }
+    const response = page.waitForResponse("**/api/telemetry/export.json?**");
+    const file = page.waitForEvent("download");
+    await button("导出数据与查询说明").click();
+    const json = JSON.parse(require("node:fs").readFileSync(await (await file).path(),"utf8"));
+    assert.equal((await response).ok(),true);
+    assert.deepEqual(json.manifest.filters, { sensor_id:"meter-b", measurement_code:"qa", unit:"test",
+      site_id:"b",experiment_id:"b",plot_id:"b",time_basis:"measured_at",order:"asc",from:start,to:end });
+    assert.deepEqual(json.rows.map(r=>r.value),[1]);
+    await page.locator('[name=from]').fill(local(iso(3)));
+    await page.getByRole("alert").filter({hasText:"开始时间不能晚于结束时间。"}).waitFor();
+    assert.equal(await button("导出此范围 CSV").count(),0);
+    await button("近 7 天").click();
+    await page.locator("tbody tr").nth(1).waitFor();
     await nav("告警管理").click();
     assert.equal(new URL(page.url()).search,"");
     assert.equal(await page.getByLabel("告警状态").inputValue(),"open");
@@ -180,7 +218,7 @@ const { chromium } = require("../frontend/node_modules/playwright");
     await page.locator("tbody tr").filter({hasText:"隔离仪器乙"}).getByText("隔离小区a").waitFor();
     assert.deepEqual(commands,[]);
     assert.deepEqual(errors,[]);
-    console.log("PASS: site creation, attribution, late response isolation, 5 viewports, page-local scope and no hardware calls");
+    console.log("PASS: site creation, attribution, late response isolation, 5 viewports, shared time range, exact JSON download, page-local scope and no hardware calls");
   } finally {
     if (browser) await browser.close();
     if (server) await server.close();
